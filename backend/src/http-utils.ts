@@ -3,10 +3,23 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 /** Error carrying an HTTP status code for the router's error handler. */
 export interface HttpError extends Error {
   statusCode: number;
+  /**
+   * Extra fields for the JSON error body, sent beside `error`. For refusals a
+   * client acts on rather than just displays, such as the daily game limit's
+   * code and reset time.
+   */
+  details?: Record<string, unknown>;
 }
 
-export function createHttpError(statusCode: number, message: string): HttpError {
-  return Object.assign(new Error(message), { statusCode });
+export function createHttpError(
+  statusCode: number,
+  message: string,
+  details?: Record<string, unknown>
+): HttpError {
+  return Object.assign(new Error(message), {
+    statusCode,
+    ...(details ? { details } : {}),
+  });
 }
 
 export function isHttpError(error: unknown): error is HttpError {
@@ -51,9 +64,11 @@ export function sendJson(
 export function sendError(
   response: ServerResponse,
   statusCode: number,
-  message: string
+  message: string,
+  details?: Record<string, unknown>
 ): void {
-  sendJson(response, statusCode, { error: message });
+  // `error` last, so a detail can never replace the message.
+  sendJson(response, statusCode, { ...details, error: message });
 }
 
 export async function readBody(request: IncomingMessage): Promise<unknown> {

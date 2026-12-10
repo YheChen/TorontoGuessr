@@ -17,6 +17,7 @@ import {
   type LobbyTimingState,
 } from "./lobby-settle.js";
 import { broadcastLobbyChange } from "./realtime.js";
+import { claimDailyGames, releaseDailyGames } from "./play-limit.js";
 import type {
   LatLng,
   LobbyPlayerRecord,
@@ -382,35 +383,48 @@ export async function startLobby(
     throw createHttpError(409, "That lobby has already started.");
   }
 
-  const rounds = await selectGameRounds(LOBBY_ROUNDS, null);
-  const now = Date.now();
+  // One game per player against the daily limit (play-limit.ts): every player
+  // in the lobby opens a panorama and a map. Nobody can join once it starts, so
+  // this count is everyone who will play.
+  const claim = await claimDailyGames(players.length);
 
-  // Guarded so two start requests cannot both deal rounds.
-  const started = await guarded(() =>
-    updateSingleRow<LobbyRecord>(
-      LOBBIES_TABLE,
-      {
-        rounds,
-        status: "in_progress",
-        total_rounds: rounds.length,
-        current_round_index: 0,
-        round_revealed: false,
-        round_started_at: new Date(now).toISOString(),
-        round_deadline_at: new Date(
-          now + lobby.round_time_limit_seconds * 1000
-        ).toISOString(),
-        reveal_deadline_at: null,
-        updated_at: new Date(now).toISOString(),
-      },
-      {
-        filters: { id: lobby.id, status: "waiting" },
-        columns: LOBBY_COLUMNS,
-      }
-    )
-  );
+  let started: LobbyRecord | null;
+  try {
+    const rounds = await selectGameRounds(LOBBY_ROUNDS, null);
+    const now = Date.now();
+
+    // Guarded so two start requests cannot both deal rounds.
+    started = await guarded(() =>
+      updateSingleRow<LobbyRecord>(
+        LOBBIES_TABLE,
+        {
+          rounds,
+          status: "in_progress",
+          total_rounds: rounds.length,
+          current_round_index: 0,
+          round_revealed: false,
+          round_started_at: new Date(now).toISOString(),
+          round_deadline_at: new Date(
+            now + lobby.round_time_limit_seconds * 1000
+          ).toISOString(),
+          reveal_deadline_at: null,
+          updated_at: new Date(now).toISOString(),
+        },
+        {
+          filters: { id: lobby.id, status: "waiting" },
+          columns: LOBBY_COLUMNS,
+        }
+      )
+    );
+  } catch (error) {
+    await releaseDailyGames(claim);
+    throw error;
+  }
 
   if (!started) {
-    // Lost the race; serve whatever the winner established.
+    // Lost the race; serve whatever the winner established. The winner counted
+    // these players already, so this request's games go back.
+    await releaseDailyGames(claim);
     return getLobbyState(joinCode, playerToken);
   }
 
@@ -460,7 +474,11 @@ export async function rematchLobby(
     throw createHttpError(409, "That game is still in progress.");
   }
 
-  const rounds = await selectGameRounds(LOBBY_ROUNDS, null);
+  // Every seat counts against the daily limit, including players whose tab is
+  // closed right now: their token still works, and reopening the page drops
+  // them straight into this game.
+  const claim = await claimDailyGames(players.length);
+
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
 
@@ -471,35 +489,45 @@ export async function rematchLobby(
   // fails, the game is playable with stale totals, which is recoverable. Doing it
   // the other way round could wipe the scoreboard while leaving the lobby
   // finished, which shows a table of zeroes as the final result.
-  const restarted = await guarded(() =>
-    updateSingleRow<LobbyRecord>(
-      LOBBIES_TABLE,
-      {
-        rounds,
-        status: "in_progress",
-        total_rounds: rounds.length,
-        current_round_index: 0,
-        round_revealed: false,
-        round_started_at: nowIso,
-        round_deadline_at: new Date(
-          now + lobby.round_time_limit_seconds * 1000
-        ).toISOString(),
-        reveal_deadline_at: null,
-        updated_at: nowIso,
-        // A finished lobby is close to its six-hour expiry by the time anyone asks
-        // for a rematch, and the reaper deletes on expires_at. Without this the
-        // new game could be swept out from under the players mid-round.
-        expires_at: new Date(now + LOBBY_TTL_MS).toISOString(),
-      },
-      {
-        filters: { id: lobby.id, status: "finished" },
-        columns: LOBBY_COLUMNS,
-      }
-    )
-  );
+  let restarted: LobbyRecord | null;
+  try {
+    const rounds = await selectGameRounds(LOBBY_ROUNDS, null);
+    restarted = await guarded(() =>
+      updateSingleRow<LobbyRecord>(
+        LOBBIES_TABLE,
+        {
+          rounds,
+          status: "in_progress",
+          total_rounds: rounds.length,
+          current_round_index: 0,
+          round_revealed: false,
+          round_started_at: nowIso,
+          round_deadline_at: new Date(
+            now + lobby.round_time_limit_seconds * 1000
+          ).toISOString(),
+          reveal_deadline_at: null,
+          updated_at: nowIso,
+          // A finished lobby is close to its six-hour expiry by the time anyone
+          // asks for a rematch, and the reaper deletes on expires_at. Without
+          // this the new game could be swept out from under the players
+          // mid-round.
+          expires_at: new Date(now + LOBBY_TTL_MS).toISOString(),
+        },
+        {
+          filters: { id: lobby.id, status: "finished" },
+          columns: LOBBY_COLUMNS,
+        }
+      )
+    );
+  } catch (error) {
+    await releaseDailyGames(claim);
+    throw error;
+  }
 
   if (!restarted) {
-    // Lost the race; serve whatever the winner established.
+    // Lost the race; serve whatever the winner established. The winner counted
+    // these players already, so this request's games go back.
+    await releaseDailyGames(claim);
     return getLobbyState(joinCode, playerToken);
   }
 

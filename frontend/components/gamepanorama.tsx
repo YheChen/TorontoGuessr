@@ -37,8 +37,11 @@ export default function GamePanorama({
   };
 
   // Create the panorama once per mount; later rounds reuse the instance via
-  // setPano instead of paying construction cost again. The initial pov props
-  // are read from the closure on purpose.
+  // setPano. That is a billing rule, not just a speed-up: Google charges for
+  // every StreetViewPanorama constructed, not for each location it shows, so
+  // the pages keep this component mounted for a whole game (hidden between
+  // rounds) and one game costs one panorama. The initial pov props are read
+  // from the closure on purpose.
   useEffect(() => {
     if (!isLoaded || !containerRef.current) {
       return;
@@ -62,7 +65,27 @@ export default function GamePanorama({
     );
     armLoadingFallback();
 
+    // The viewer is hidden between rounds and its box changes size when it
+    // comes back (the results layout is a different shape). Unlike a map,
+    // Street View is not documented to notice a container resize on its own:
+    // Google's reference says to fire `resize` on the panorama when its div
+    // changes size. Without it, a reused viewer can come back drawn at its old
+    // size, or blank.
+    let frame = 0;
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() =>
+              google.maps.event.trigger(panorama, "resize"),
+            );
+          });
+    observer?.observe(node);
+
     return () => {
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
       listener.remove();
       if (fallbackRef.current) {
         clearTimeout(fallbackRef.current);

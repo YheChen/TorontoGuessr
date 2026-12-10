@@ -17,7 +17,6 @@ import {
 import { GameHUD } from "@/components/game-hud";
 import { GameMap } from "@/components/game-map";
 import GamePanorama from "@/components/gamepanorama";
-import { PanoPrefetch } from "@/components/pano-prefetch";
 import { RoundCountdown } from "@/components/round-countdown";
 import { RoundResultCard } from "@/components/round-result-card";
 import {
@@ -26,6 +25,7 @@ import {
   LoadingScreen,
 } from "@/components/site/states";
 import { CountUp } from "@/components/site/count-up";
+import { PlayLimitScreen } from "@/components/site/play-limit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,7 @@ import {
   startGame as startGameRequest,
   submitGuess as submitGuessRequest,
 } from "@/lib/api";
+import { isPlayLimitError } from "@/lib/play-limit";
 import { getSession } from "@/lib/auth-client";
 import {
   hasPlayedDailyToday,
@@ -67,11 +68,17 @@ type GameState =
   | "guessing"
   | "submitting"
   | "results"
+  // Fetching the next round because the guess response did not carry it. The
+  // results stay on screen meanwhile, so the map and panorama stay mounted
+  // instead of being rebuilt (and billed again) for the next round.
+  | "advancing"
   | "summary"
   | "error"
   // Its own state rather than an error: nothing went wrong, the player has
   // already had their one attempt at today's challenge.
-  | "daily-used";
+  | "daily-used"
+  // Also not an error: today's games are used up (see backend play-limit.ts).
+  | "play-limit";
 
 const MAX_ROUND_SCORE = 5000;
 
@@ -110,6 +117,10 @@ export default function Game() {
   const [challengeDate, setChallengeDate] = useState<string | null>(null);
   const [challengeCode, setChallengeCode] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // When today's games open again, from the server's refusal.
+  const [playLimitResetsAt, setPlayLimitResetsAt] = useState<string | null>(
+    null,
+  );
   const [usernameInput, setUsernameInput] = useState("");
   const [savedUsername, setSavedUsername] = useState("Guest 0000");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -187,6 +198,11 @@ export default function Game() {
       if (requestedMode === "daily" && /already played/i.test(message)) {
         markDailyPlayed();
         setGameState("daily-used");
+        return;
+      }
+      if (isPlayLimitError(error)) {
+        setPlayLimitResetsAt(error.resetsAt);
+        setGameState("play-limit");
         return;
       }
       setErrorMessage(message);
@@ -358,7 +374,9 @@ export default function Game() {
   };
 
   const handleNextRound = async () => {
-    if (!sessionId || !currentResult) {
+    // Only from the results screen. While "advancing" the result card is still
+    // showing, and a second press must not start a second fetch.
+    if (!sessionId || !currentResult || gameState !== "results") {
       return;
     }
 
@@ -368,9 +386,10 @@ export default function Game() {
     }
 
     // Fast path: the guess response already carried the next round, so the
-    // transition needs no API call (and the panorama was prefetched). Still
-    // ping /next in the background so the server restarts the round deadline
-    // now that the player is actually seeing the round.
+    // transition needs no API call (and the hidden panorama has been loading it
+    // behind the results). Still ping /next in the background so the server
+    // restarts the round deadline now that the player is actually seeing the
+    // round.
     const prefetched = currentResult.nextRound;
     if (prefetched) {
       void fetchNextRound(sessionId, playToken).catch(() => undefined);
@@ -384,7 +403,9 @@ export default function Game() {
       return;
     }
 
-    setGameState("loading");
+    // Not "loading": that state unmounts the stage, which would build a new map
+    // and panorama for the next round, and Google bills each one.
+    setGameState("advancing");
     setErrorMessage(null);
 
     try {
@@ -415,10 +436,19 @@ export default function Game() {
   };
 
   const isPlaying = gameState === "guessing" || gameState === "submitting";
-  const inResults = gameState === "results";
+  const inResults = gameState === "results" || gameState === "advancing";
   // Guessing, submitting, and results all share one mounted stage so the map
-  // instance is reused across the round rather than remounted each transition.
+  // and the panorama are each built once per game rather than once per round.
+  // Google bills every map and every panorama the page constructs, so this is
+  // what keeps a game at one of each (the daily game limit assumes it).
   const inStage = (isPlaying || inResults) && currentRoundData !== null;
+  // What the one panorama shows. While a result is on screen it is already
+  // turned to the next round, when the guess response carried it, so that round
+  // opens on imagery that loaded behind the results.
+  const panoramaRound =
+    inResults && currentResult?.nextRound
+      ? currentResult.nextRound.round
+      : currentRoundData;
   const maxTotal = totalRounds * MAX_ROUND_SCORE;
   const bestRound = scores.reduce((best, r) => Math.max(best, r.score), 0);
 
@@ -442,10 +472,6 @@ export default function Game() {
           data-testid="game-stage"
           className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-4 lg:px-6"
         >
-          {inResults && currentResult?.nextRound && (
-            <PanoPrefetch panoId={currentResult.nextRound.round.panoId} />
-          )}
-
           <div
             className={cn(
               "relative",
@@ -454,19 +480,26 @@ export default function Game() {
                 : "lg:grid lg:grid-cols-[minmax(0,420px)_1fr] lg:gap-5",
             )}
           >
-            {/* Panorama: fills the stage while playing, hidden during results */}
+            {/* Panorama: fills the stage while playing. During results it stays
+                mounted but hidden: out of the flow, so the results do not move
+                down, yet still sized, so the next round's imagery can load
+                behind them. `inert` keeps it out of clicks and screen readers
+                whatever inline styles Google puts on its own elements, and the
+                opacity does the same for anything Google marks visible. */}
             <div
+              inert={inResults}
               className={cn(
                 "relative h-[46vh] min-h-[300px] w-full lg:absolute lg:inset-0 lg:h-full",
-                inResults && "hidden",
+                inResults &&
+                  "pointer-events-none invisible absolute inset-x-0 top-0 opacity-0",
               )}
             >
-              {isPlaying && currentRoundData && (
+              {panoramaRound && (
                 <GamePanorama
-                  panoId={currentRoundData.panoId}
-                  heading={currentRoundData.heading}
-                  pitch={currentRoundData.pitch}
-                  zoom={currentRoundData.zoom}
+                  panoId={panoramaRound.panoId}
+                  heading={panoramaRound.heading}
+                  pitch={panoramaRound.pitch}
+                  zoom={panoramaRound.zoom}
                 />
               )}
             </div>
@@ -627,6 +660,10 @@ export default function Game() {
                 retryLabel="Try again"
               />
             </div>
+          )}
+
+          {gameState === "play-limit" && (
+            <PlayLimitScreen resetsAt={playLimitResetsAt} />
           )}
 
           {/* Already had today's attempt. Its own screen rather than an error,
