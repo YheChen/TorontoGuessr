@@ -651,9 +651,10 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
   const revealed = state.roundRevealed;
 
   return (
-    // `relative` anchors the floating guess panel below; without it the panel
-    // escapes to the page and drags the layout out of the viewport.
-    <section className="relative mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-4 lg:px-6">
+    // The floating guess panel is anchored by the right column's `relative`,
+    // not by this section; without an anchor it escapes to the page and drags
+    // the layout out of the viewport.
+    <section className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-4 lg:px-6">
       <div className="lg:grid lg:h-[calc(100dvh-8.5rem)] lg:grid-cols-[minmax(0,380px)_1fr] lg:gap-5">
         {/* Left column: status + scoreboard */}
         <div className="order-2 mt-3 lg:order-1 lg:mt-0 lg:overflow-y-auto">
@@ -745,15 +746,23 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
           </div>
         </div>
 
-        {/* Right column: panorama while guessing, everyone's pins on reveal */}
-        <div className="order-1 lg:order-2 lg:h-full">
+        {/* Right column: panorama while guessing, everyone's pins on reveal.
+            One panorama and one map for the whole game, each kept mounted and
+            restyled between guessing and the reveal rather than swapped out.
+            Google bills every map and panorama the page builds, and swapping
+            used to build a panorama and two maps per player per round. */}
+        <div className="relative order-1 lg:order-2 lg:h-full">
+          {/* Hidden during the reveal the same way as single player: out of
+              the flow and inert, but still sized. */}
           <div
+            inert={revealed}
             className={cn(
               "relative h-[46vh] min-h-[320px] w-full overflow-hidden rounded-2xl lg:h-full",
-              revealed && "hidden",
+              revealed &&
+                "pointer-events-none invisible absolute inset-x-0 top-0 opacity-0",
             )}
           >
-            {!revealed && state.round && (
+            {state.round && (
               <GamePanorama
                 panoId={state.round.panoId}
                 heading={state.round.heading}
@@ -763,61 +772,63 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
             )}
           </div>
 
+          {/* The one map: floats over the panorama on desktop while guessing,
+              fills the column with everyone's pins on reveal. */}
           <div
             className={cn(
-              "h-[46vh] min-h-[320px] w-full lg:h-full",
-              !revealed && "hidden",
+              revealed
+                ? "h-[46vh] min-h-[320px] w-full lg:h-full"
+                : "mt-3 lg:absolute lg:bottom-4 lg:right-4 lg:z-20 lg:mt-0 lg:w-[340px] xl:w-[380px]",
             )}
           >
-            {revealed && (
-              <GameMap
-                guessLocation={null}
-                actualLocation={state.actualLocation}
-                isGuessing={false}
-                guessPins={revealPins}
-                viewResetKey={`reveal-${state.currentRound}`}
-              />
-            )}
+            <div
+              className={cn(
+                revealed
+                  ? "h-full"
+                  : "glass-strong overflow-hidden rounded-2xl shadow-elevated",
+              )}
+            >
+              <div
+                className={cn(
+                  "flex items-center justify-between gap-2 px-3.5 pt-3",
+                  revealed && "hidden",
+                )}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  <MapPin className="size-3.5 text-toronto-red" />
+                  Your guess
+                </span>
+                <span
+                  className={cn(
+                    "text-xs font-medium",
+                    guessLocation ? "text-success" : "text-muted-foreground",
+                  )}
+                >
+                  {state.you.hasGuessed
+                    ? "Locked in"
+                    : guessLocation
+                      ? "Pin placed"
+                      : "Tap the map"}
+                </span>
+              </div>
+              <div className={cn(revealed ? "h-full" : "h-[240px] p-2.5")}>
+                <GameMap
+                  onMapClick={(lat, lng) => {
+                    if (!revealed && !state.you?.hasGuessed) {
+                      setGuessLocation({ lat, lng });
+                    }
+                  }}
+                  guessLocation={revealed ? null : guessLocation}
+                  actualLocation={revealed ? state.actualLocation : null}
+                  isGuessing={!revealed}
+                  guessPins={revealed ? revealPins : undefined}
+                  viewResetKey={state.currentRound}
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
-
-      {/* Guess map: floats over the panorama on desktop while guessing */}
-      {!revealed && (
-        <div className="mt-3 lg:absolute lg:bottom-6 lg:right-6 lg:z-20 lg:mt-0 lg:w-[340px] xl:w-[380px]">
-          <div className="glass-strong overflow-hidden rounded-2xl shadow-elevated">
-            <div className="flex items-center justify-between gap-2 px-3.5 pt-3">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                <MapPin className="size-3.5 text-toronto-red" />
-                Your guess
-              </span>
-              <span
-                className={cn(
-                  "text-xs font-medium",
-                  guessLocation ? "text-success" : "text-muted-foreground",
-                )}
-              >
-                {state.you.hasGuessed
-                  ? "Locked in"
-                  : guessLocation
-                    ? "Pin placed"
-                    : "Tap the map"}
-              </span>
-            </div>
-            <div className="h-[240px] p-2.5">
-              <GameMap
-                onMapClick={(lat, lng) => {
-                  if (!state.you?.hasGuessed) setGuessLocation({ lat, lng });
-                }}
-                guessLocation={guessLocation}
-                actualLocation={null}
-                isGuessing
-                viewResetKey={`guess-${state.currentRound}`}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
