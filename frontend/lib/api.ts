@@ -1,3 +1,5 @@
+import { toApiError } from "@/lib/api-error";
+import { resolveApiBaseUrl } from "@/lib/api-base-url";
 import { getSession, refreshSession } from "@/lib/auth-client";
 import { getClientId } from "@/lib/daily-attempt";
 
@@ -23,18 +25,13 @@ import type {
   UpdateLocationReviewResponse,
 } from "@/lib/types";
 
-const rawApiBaseUrl =
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  (process.env.NODE_ENV === "development" ? "http://localhost:3001/api" : undefined);
-
 function getApiBaseUrl() {
-  if (!rawApiBaseUrl) {
+  const baseUrl = resolveApiBaseUrl();
+  if (!baseUrl) {
     throw new Error("NEXT_PUBLIC_API_BASE_URL is required outside development.");
   }
 
-  return rawApiBaseUrl.endsWith("/")
-    ? rawApiBaseUrl.slice(0, -1)
-    : rawApiBaseUrl;
+  return baseUrl;
 }
 
 async function send(
@@ -74,11 +71,10 @@ async function request<T>(
 
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message =
-      typeof body?.error === "string"
-        ? body.error
-        : `Request failed with ${response.status}`;
-    throw new Error(message);
+    // An ApiError is still an Error carrying the server's sentence, so callers
+    // that only show the message are unchanged; it also keeps the code (for
+    // example the daily game limit) for callers that act on it.
+    throw toApiError(response.status, body);
   }
 
   return body as T;

@@ -53,6 +53,7 @@ import {
   logRequestTiming,
 } from "./observability.js";
 import { enforceRateLimit } from "./rate-limit.js";
+import { withDailyGames } from "./play-limit.js";
 import { requireAdminToken } from "./admin-auth.js";
 import { readPlayToken } from "./play-token.js";
 import { readClientId, resolveDailyKey } from "./daily-attempt.js";
@@ -295,11 +296,16 @@ export async function routeRequest(
             })
           : null;
 
-      const { session, playToken } = await createGameSession(rounds, {
-        mode,
-        challengeDate,
-        dailyKey,
-      });
+      // Counted against the daily game limit only once everything above has
+      // passed, and given back if the session cannot be created, so a refused
+      // daily replay or a database error does not use up one of the day's games.
+      const { session, playToken } = await withDailyGames(1, () =>
+        createGameSession(rounds, {
+          mode,
+          challengeDate,
+          dailyKey,
+        })
+      );
       // Built from the record the insert just returned, not read back. This was
       // getRoundForClient, which re-fetched the row and re-checked the play
       // token: a third sequential Supabase round trip on the slowest route in
@@ -752,7 +758,7 @@ export async function routeRequest(
     }
 
     if (isHttpError(error)) {
-      sendError(response, error.statusCode, error.message);
+      sendError(response, error.statusCode, error.message, error.details);
       return;
     }
 

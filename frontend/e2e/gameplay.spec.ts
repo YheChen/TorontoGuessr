@@ -30,6 +30,47 @@ async function navBottom(page: Page): Promise<number> {
 }
 
 /**
+ * Whether this deployment has play switched off (lib/play-status.ts).
+ *
+ * While it is, /game and /lobby show the paused notice instead of a game, so
+ * the gameplay tests have nothing to play. They skip with that reason, the way
+ * the sign-in test skips when accounts are not configured: pausing is a
+ * deployment choice, not a regression. Every layout check still runs.
+ */
+async function playIsPaused(page: Page): Promise<boolean> {
+  return (await page.getByTestId("play-paused").count()) > 0;
+}
+
+async function skipIfPlayPaused(page: Page): Promise<void> {
+  test.skip(
+    await playIsPaused(page),
+    "Play is paused on this deployment (lib/play-status.ts), so there is no game to play."
+  );
+}
+
+/**
+ * Skip when there is no game to play on /game: paused, or today's games are
+ * used up (the backend's daily game limit, backend/src/play-limit.ts).
+ *
+ * The limit is only known once /games/start answers, so this waits for either
+ * the game or the limit screen. Skipped rather than failed for the same reason
+ * as the pause: running out of games is the limit doing its job, not a
+ * regression. Each run of this suite uses one of the day's games.
+ */
+async function skipIfPlayUnavailable(page: Page): Promise<void> {
+  await skipIfPlayPaused(page);
+
+  const limit = page.getByTestId("play-limit");
+  await expect(page.getByTestId("game-panorama").or(limit)).toBeVisible({
+    timeout: 30_000,
+  });
+  test.skip(
+    await limit.isVisible(),
+    "Today's games are used up on this deployment (the daily game limit), so there is no game to play."
+  );
+}
+
+/**
  * Horizontal overflow of the document, in pixels, measured once the page has
  * stopped changing size.
  *
@@ -86,7 +127,13 @@ const SWEEP_PATHS = ["/", "/leaderboard", "/about", "/stats", "/lobby"] as const
 
 test("the landing page renders its hero", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /play/i }).first()).toBeVisible();
+  if (await playIsPaused(page)) {
+    // The way in is still there, switched off, with the reason beside it.
+    await expect(page.getByTestId("play-paused")).toBeVisible();
+    await expect(page.getByRole("button", { name: /play now/i }).first()).toBeDisabled();
+  } else {
+    await expect(page.getByRole("link", { name: /play/i }).first()).toBeVisible();
+  }
   expect(await pageOverflow(page), "horizontal page overflow").toBeLessThanOrEqual(OVERFLOW_TOLERANCE_PX);
 });
 
@@ -190,6 +237,7 @@ test.describe("a round of play", () => {
     });
 
     await page.goto("/game");
+    await skipIfPlayUnavailable(page);
 
     const panorama = page.getByTestId("game-panorama");
     const map = page.getByTestId("game-map");
@@ -267,6 +315,8 @@ test.describe("a round of play", () => {
     // A 256px prefetch surface dropped into normal flow and pushed the results
     // down. Measured as the gap between the top of the stage and the top of the
     // result card, which is a few px normally and was 272px during the bug.
+    // The prefetch surface is gone; the panorama kept mounted behind the
+    // results is the node that could do the same thing now.
     const stageBox = await page.getByTestId("game-stage").boundingBox();
     const resultBox = await result.boundingBox();
     expect(stageBox).not.toBeNull();
@@ -282,23 +332,32 @@ test.describe("a round of play", () => {
     const stageOffset = stageBox!.y - (await navBottom(page));
     expect(stageOffset, "gap between the nav and the stage").toBeLessThan(64);
 
-    // The prefetch surface, when present, must stay out of the flow entirely.
-    // This is the node Maps rewrote, so asserting its position pins the actual
-    // fix rather than only its most visible symptom.
-    const prefetch = page.getByTestId("pano-prefetch");
-    if ((await prefetch.count()) > 0) {
-      const box = await prefetch.boundingBox();
-      // Off screen to the left, or never rendered into the layout at all.
-      expect(
-        box === null || box.x + box.width <= 0,
-        "the panorama prefetch is taking layout space"
-      ).toBe(true);
-    }
+    // The panorama now stays mounted behind the results, already loading the
+    // next round, because Google bills every panorama the page builds and this
+    // keeps a game at one. That makes it the node that must stay out of sight
+    // (and, per the gap check above, out of the flow) while results show.
+    await expect(
+      panorama,
+      "the kept panorama is showing over the results"
+    ).toBeHidden();
 
     expect(
       await pageOverflow(page),
       "horizontal page overflow on the results stage"
     ).toBeLessThanOrEqual(OVERFLOW_TOLERANCE_PX);
+
+    // And it comes back for round two as a real, sized surface. The reused
+    // viewer is resized on its way back; one that missed that would return
+    // collapsed or at its hidden size. Round two is still in progress, so the
+    // footprint described at the top is unchanged.
+    await page.getByRole("button", { name: /next round/i }).click();
+    await expect(panorama).toBeVisible();
+    const returned = await panorama.boundingBox();
+    expect(returned, "panorama has no box in round two").not.toBeNull();
+    expect(returned!.width, "panorama width in round two").toBeGreaterThan(200);
+    expect(returned!.height, "panorama height in round two").toBeGreaterThan(
+      200
+    );
   });
 
   test("the stage fits a phone viewport without sideways scroll", async ({
@@ -306,6 +365,7 @@ test.describe("a round of play", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/game");
+    await skipIfPlayUnavailable(page);
     await expect(page.getByTestId("game-panorama")).toBeVisible();
 
     expect(
