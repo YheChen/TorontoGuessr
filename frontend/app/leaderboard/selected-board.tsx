@@ -26,22 +26,22 @@ const LEADERBOARD_OPTIONS: Array<{
   {
     value: "lifetime",
     label: "All time",
-    description: "Highest scores across all time.",
+    description: "Each player’s best score of all time.",
   },
   {
     value: "daily",
     label: "24 hours",
-    description: "Best scores from the last 24 hours.",
+    description: "Each player’s best score from the last 24 hours.",
   },
   {
     value: "weekly",
     label: "7 days",
-    description: "Best scores from the last 7 days.",
+    description: "Each player’s best score from the last 7 days.",
   },
   {
     value: "monthly",
     label: "30 days",
-    description: "Best scores from the last 30 days.",
+    description: "Each player’s best score from the last 30 days.",
   },
 ];
 
@@ -219,12 +219,14 @@ function Scores({ board }: { board: "challenge" | "global" }) {
   const showMoreAvailable =
     !isLoading && !errorMessage && !isExpanded && totalEntries > PREVIEW_LIMIT;
 
+  // The board lists each player once, at their best game, so the total is a
+  // count of players rather than of games.
   const total = totalEntries.toLocaleString("en-CA");
   const summary = shouldPaginateExpanded
-    ? `${showingFrom}–${showingTo} of ${total} scores`
+    ? `${showingFrom}–${showingTo} of ${total} players`
     : totalEntries === entries.length
-      ? `${total} ${totalEntries === 1 ? "score" : "scores"}`
-      : `Top ${entries.length} of ${total} scores`;
+      ? `${total} ${totalEntries === 1 ? "player" : "players"}`
+      : `Top ${entries.length} of ${total} players`;
 
   return (
     <>

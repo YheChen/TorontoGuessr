@@ -139,9 +139,13 @@ Three deliberate boundaries hold this together:
 2. **Supabase Auth is an identity provider and nothing more.** It answers "who
    is this" via a JWT the backend verifies against the project's published JWKS.
    Data access never moves to the client.
-3. **The browser never receives an answer.** A round payload is
-   `{ panoId, heading, pitch, zoom }`. The latitude and longitude stay
-   server-side until the moment you have already guessed.
+3. **The API never sends an answer before the guess.** A round payload is
+   `{ panoId, heading, pitch, zoom }`, and the latitude and longitude stay
+   server-side until you have guessed. That is as far as it goes: Google's
+   Street View widget, which has to be given the panorama id, gives the
+   position away itself (its Google logo links to the coordinates). So the
+   boards are protected by what reaches them, not by secrecy: see
+   [leaderboard holds](#anti-cheat-in-layers).
 
 The backend has exactly two runtime dependencies, `jose` and `zod`. The router
 and the PostgREST client are both written by hand.
@@ -343,6 +347,9 @@ erDiagram
         date challenge_date
         text daily_key "sha256(date + identity)"
         text play_token_hash "sha256 of the issued token"
+        text board_status "eligible | held | released"
+        text ip_key "daily HMAC of the IP, for holds"
+        text client_key "daily HMAC of the browser id"
         uuid user_id FK "nullable, guests stay first-class"
         smallint scoring_version
         timestamptz round_started_at "server-side round deadline"
@@ -430,7 +437,7 @@ Every one of these closed a hole that was real, not theoretical.
 
 | Mechanism | What it stops |
 | --- | --- |
-| Answer coordinates never in a round payload | reading the answer out of the network tab |
+| Answer coordinates never in a round payload | reading the answer out of this API's responses. It cannot stop a lookup: Google's Street View widget exposes the panorama's position, which is what the holds below are for. |
 | Server-side scoring | forging a score client-side |
 | **Play token**: 32 bytes of CSPRNG, only its sha256 stored, sent as `x-play-token` | Session ids are *published* on the leaderboard as `entry.id`. Every route keyed on a session id alone was therefore open to everyone, and `POST /games/:id/username` let anybody rename any finished leaderboard entry to anything. A session id identifies a game; it does not authenticate a player. |
 | Round deadline enforced server-side (60s + 15s grace, from `round_started_at`) | stopping the client clock |
@@ -439,11 +446,26 @@ Every one of these closed a hole that was real, not theoretical.
 | Challenge links can only be minted from a **finished** game | minting a challenge from your own in-progress game, replaying it with five null guesses to read every answer out of the guess responses, then submitting them into the original for a perfect 25,000 |
 | Daily attempt uniqueness (partial index) | playing the daily, writing five coordinates on a notepad, restarting, and posting 25,000 |
 | Challenge-mode games excluded from the global board | a replayable game ranking against one-shot games |
+| **Leaderboard holds**: a top score (24,500 or more) is held off the public boards when the same account, IP or browser already has two in the previous 24 hours. Held games still show to their player; an admin can release them. | October 2026: almost a third of finished games were perfect, against about 2% before. One name posted up to 37 perfect games in a day, and another run of perfect games used a new street name almost every time, so each looked like a new player. |
+| **One row per player on each board**, at their best game in the period | one player filling a page of the board with copies of the same score |
 | `lobby_players.player_token_hash` never returned in any payload | replaying a leaked row as a credential |
 
 Both token comparisons hash both sides before `timingSafeEqual`, so the buffers
 are always equal length (`timingSafeEqual` throws on a length mismatch, which
 would itself leak) and no length information escapes.
+
+**How a hold recognises a player.** By the account when there is one, and by
+two keys stored with every game: an HMAC of the IP address (an IPv6 address cut
+to its /64) and an HMAC of the browser's random `x-client-id`, both keyed with
+a server secret and the Toronto date. Neither the address nor the id is stored,
+the keys cannot be reversed, and they change at midnight, so they group one
+day's games and cannot follow anyone from one day to the next. The check runs in
+the database when a game finishes, and only for a top score
+(`hold_repeat_top_score` in
+[`add_leaderboard_holds.sql`](backend/supabase/add_leaderboard_holds.sql)).
+What it does not do: a player who posts one or two top scores a day still gets
+them through, as one row; and two strong players behind one IP, such as a campus
+network, count as one for this rule until an admin releases the held game.
 
 ### Caching and API cost
 
@@ -568,6 +590,12 @@ what `pick_game_rounds` orders on; rejecting removes the row from both the queue
 and the playable pool. There is a bulk `DELETE .../rejected` for reclaiming
 space once rejections pile up. As of 2026-08-21 the queue is fully cleared: 866
 accepted, 214 rejected, 0 pending.
+
+`/admin/leaderboard-holds` lists held games (whatever their score, so a
+backfill can be audited) and every recent top score, with when it finished, how
+long it took, why it was held, and the first characters of the day's IP and
+browser keys, so one player's run of games stands out. Each row has a Hold or
+Release button. It takes the same token as the review queue.
 
 ### Observability
 
@@ -906,6 +934,8 @@ and the backend degrades gracefully until each is applied, so order is flexible.
 | [`add_user_accounts.sql`](backend/supabase/add_user_accounts.sql) | `profiles` + purge helper | `/me` routes report unavailable |
 | [`link_game_sessions_to_accounts.sql`](backend/supabase/link_game_sessions_to_accounts.sql) | `user_id`, `scoring_version` | leaderboard uses stored name snapshots; no streaks or history |
 | [`rescore_history_to_city_scale.sql`](backend/supabase/rescore_history_to_city_scale.sql) | rescores old rounds onto the current curve | the all-time board mixes two scoring curves |
+| [`add_leaderboard_holds.sql`](backend/supabase/add_leaderboard_holds.sql) (after the modes and accounts migrations, whose columns it reads) | `board_status`, player keys, `hold_repeat_top_score`, `leaderboard_page` | nothing is held, and the boards list every game, one row each |
+| [`hold_farmed_games_2026.sql`](backend/supabase/hold_farmed_games_2026.sql) (after `add_leaderboard_holds.sql`) | one-off: holds the 530 farmed games of October to December 2026 | those games stay on the boards |
 
 Two more, situational:
 
@@ -931,6 +961,19 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
 ADMIN_REVIEW_TOKEN=your-long-random-admin-token
 LOCATION_GENERATION_ENABLED=false
+```
+
+Optional backend settings, all with working defaults:
+
+```env
+# What counts as a top score for leaderboard holds (default 24500).
+LEADERBOARD_HOLD_MIN_SCORE=24500
+# Top scores a player may post in 24 hours before more are held (default 2).
+# 0 holds every top score until an admin releases it; off holds nothing.
+LEADERBOARD_HOLD_ALLOWED=2
+# Secret for the daily IP and browser keys. Derived from the service role key
+# when unset, so it only needs setting to keep the two apart.
+PLAYER_KEY_SECRET=
 ```
 
 Use the **service_role** key here, not an anon key: the app tables have RLS
@@ -1023,12 +1066,12 @@ Base path `/api`. Rate limits are per IP per 60 seconds.
 | Route | Limit | Notes |
 | --- | --- | --- |
 | `GET /health` | | probed by the smoke test |
-| `POST /games/start` | 20 | body `{ mode: classic \| daily \| challenge, challengeCode? }`; returns the play token exactly once |
+| `POST /games/start` | 20 | body `{ mode: classic \| daily \| challenge, challengeCode? }`; optional `x-client-id` (stored only as a daily HMAC); returns the play token exactly once |
 | `POST /games/:sessionId/guess` | 120 | `x-play-token`; returns score, distance, answer, and the next round |
 | `POST /games/:sessionId/next` | 120 | `x-play-token`; does not reset the round deadline |
 | `POST /games/:sessionId/challenge` | 10 | `x-play-token`; finished games only |
 | `POST /games/:sessionId/username` | 40 | `x-play-token`; names a finished game on the board |
-| `GET /leaderboard` | 60 | `period=lifetime\|daily\|weekly\|monthly`, `board=global\|challenge`, `page`, `limit`; CDN-cached 30s |
+| `GET /leaderboard` | 60 | `period=lifetime\|daily\|weekly\|monthly`, `board=global\|challenge`, `page`, `limit`; one row per player at their best game, held games left out, `total` counts players; CDN-cached 30s |
 | `GET /stats/games` | 30 | `days=1..1000`, `timeZone`; CDN-cached 60s |
 | `POST /lobbies` | 10 | |
 | `POST /lobbies/:code/join` | 20 | |
@@ -1045,6 +1088,8 @@ Base path `/api`. Rate limits are per IP per 60 seconds.
 | `GET /admin/review-locations` | 120 | `x-admin-token`; `index` or `locationId` |
 | `PATCH /admin/review-locations/:id` | 120 | `{ action: accept \| reject \| undo }` |
 | `DELETE /admin/review-locations/rejected` | 120 | bulk cleanup |
+| `GET /admin/leaderboard-holds` | 120 | `x-admin-token`; `view=held\|top`, `page`; 50 games a page, newest first |
+| `PATCH /admin/leaderboard-holds/:sessionId` | 120 | `{ action: hold \| release }` |
 
 ---
 

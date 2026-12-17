@@ -209,6 +209,46 @@ export interface UpdateLocationReviewResponse {
   location: LocationReviewEntry;
 }
 
+/** Whether a finished game may appear on the public leaderboards. */
+export type BoardStatus = "eligible" | "held" | "released";
+export type HoldListView = "held" | "top";
+export type HoldAction = "hold" | "release";
+
+export interface HoldEntry {
+  id: string;
+  username: string;
+  accountName: string | null;
+  userId: string | null;
+  totalScore: number;
+  mode: GameMode;
+  startedAt: string;
+  completedAt: string | null;
+  durationSeconds: number | null;
+  boardStatus: BoardStatus;
+  heldReason: string | null;
+  /** The first characters of the day's IP key, to spot one player's games. */
+  ipGroup: string | null;
+  /** The same for the day's browser key. */
+  browserGroup: string | null;
+}
+
+export interface HoldListResponse {
+  view: HoldListView;
+  minScore: number;
+  rule: { minScore: number; allowed: number; windowHours: number } | null;
+  entries: HoldEntry[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}
+
+export interface UpdateHoldResponse {
+  game: HoldEntry;
+}
+
 export interface DeleteRejectedLocationsResponse {
   deletedCount: number;
 }

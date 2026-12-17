@@ -21,10 +21,11 @@ const DAILY_PLAYED_KEY = "tg_daily_played";
 /**
  * This browser's own random id, created on first use.
  *
- * First-party, random, and used for exactly one thing: letting the server notice
- * two attempts at the same day's challenge from the same browser. It is hashed
- * together with the date before being stored server side, so it cannot be used to
- * follow anyone from one day to the next.
+ * First-party, random, and used for two things: letting the server notice two
+ * attempts at the same day's challenge from the same browser, and letting the
+ * leaderboard hold rule notice one browser posting top score after top score.
+ * Either way it is hashed together with the date before being stored server
+ * side, so it cannot be used to follow anyone from one day to the next.
  */
 export function getClientId(): string | null {
   if (typeof window === "undefined") {
