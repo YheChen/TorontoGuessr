@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Crown, Hourglass, WifiOff } from "lucide-react";
+import { Check, Crown, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDistance } from "@/lib/format-distance";
 import { playerColor, rankPlayers } from "@/lib/lobby-client";
@@ -16,6 +16,7 @@ interface LobbyScoreboardProps {
   showRoundDetail: boolean;
   /** Before a reveal, show who has locked in a guess. */
   showGuessStatus: boolean;
+  waiting?: boolean;
 }
 
 export function LobbyScoreboard({
@@ -25,88 +26,74 @@ export function LobbyScoreboard({
   colorIndex,
   showRoundDetail,
   showGuessStatus,
+  waiting = false,
 }: LobbyScoreboardProps) {
-  const ranked = rankPlayers(players);
+  const ranked = waiting ? players : rankPlayers(players);
 
   return (
-    <ul className="space-y-2">
+    <ul className="divide-y border-y">
       {ranked.map((player, index) => {
         const isYou = player.playerId === youPlayerId;
         const color = playerColor(colorIndex.get(player.playerId) ?? index);
+        const rank = ranked.findIndex((p) => p.totalScore === player.totalScore) + 1;
         return (
           <li
             key={player.playerId}
-            className={cn(
-              "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5",
-              isYou
-                ? "border-primary/40 bg-primary/5"
-                : "border-border/60 bg-card/50",
-            )}
+            className="flex items-center gap-2 py-3 text-sm sm:gap-3"
           >
-            <div className="flex min-w-0 items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="size-3 shrink-0 rounded-full ring-2 ring-background"
-                style={{ backgroundColor: color }}
-              />
-              <span className="w-5 shrink-0 text-sm font-medium text-muted-foreground tabular">
-                {index + 1}
+            {!waiting && (
+              <span className="w-4 shrink-0 text-muted-foreground tabular">
+                {rank}
               </span>
-              <span className="truncate font-semibold" title={player.displayName}>
-                {player.displayName}
+            )}
+            <span
+              aria-hidden="true"
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: color }}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-semibold" title={player.displayName}>
+                  {player.displayName}
+                </span>
                 {isYou && (
-                  <span className="ml-1.5 text-xs font-medium text-primary">
-                    you
-                  </span>
+                  <span className="shrink-0 text-xs font-medium text-primary">You</span>
                 )}
-              </span>
-              {player.playerId === hostPlayerId && (
-                <Crown
-                  className="size-3.5 shrink-0 text-medal-gold"
-                  aria-label="Host"
-                />
-              )}
-              {!player.isConnected && (
-                <WifiOff
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-label="Left the lobby"
-                />
-              )}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-4 text-right">
+                {player.playerId === hostPlayerId && (
+                  <Crown className="size-3.5 shrink-0 text-medal-gold" aria-label="Host" />
+                )}
+                {!player.isConnected && (
+                  <WifiOff className="size-3.5 shrink-0 text-muted-foreground" aria-label="Disconnected" />
+                )}
+              </div>
               {showGuessStatus && (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 text-xs font-medium",
+                    "mt-0.5 flex items-center gap-1 text-xs",
                     player.hasGuessed ? "text-success" : "text-muted-foreground",
                   )}
                 >
                   {player.hasGuessed ? (
                     <>
-                      <Check className="size-3.5" />
+                      <Check className="size-3.5" aria-hidden="true" />
                       Locked in
                     </>
-                  ) : (
-                    <>
-                      <Hourglass className="size-3.5" />
-                      Guessing
-                    </>
-                  )}
+                  ) : player.isConnected ? "Guessing" : "Disconnected"}
                 </span>
               )}
               {showRoundDetail && (
-                <span className="text-xs text-muted-foreground tabular">
-                  +{(player.roundScore ?? 0).toLocaleString("en-US")}
-                  <span className="ml-1.5">
-                    {formatDistance(player.roundDistance)}
-                  </span>
-                </span>
+                <div className="mt-0.5 text-xs text-muted-foreground tabular">
+                  +{(player.roundScore ?? 0).toLocaleString("en-US")} pts
+                  <span className="ml-2">{formatDistance(player.roundDistance)}</span>
+                </div>
               )}
-              <span className="font-bold tabular">
-                {player.totalScore.toLocaleString("en-US")}
-              </span>
             </div>
+            {!waiting && (
+              <span className="shrink-0 font-semibold tabular">
+                {player.totalScore.toLocaleString("en-US")}
+                <span className="sr-only"> points</span>
+              </span>
+            )}
           </li>
         );
       })}

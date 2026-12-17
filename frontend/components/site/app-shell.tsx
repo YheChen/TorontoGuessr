@@ -1,13 +1,7 @@
 import type { ReactNode } from "react";
-import { TorontoBackdrop } from "@/components/site/toronto-backdrop";
 import { Navbar } from "@/components/site/navbar";
 import { Footer } from "@/components/site/footer";
-import { ThemeToggle } from "@/components/theme-toggle";
 
-/**
- * Global chrome: ambient Toronto backdrop, sticky navbar, the page content,
- * and the footer, composed once so individual pages only render content.
- */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-screen flex-col">
@@ -17,19 +11,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <TorontoBackdrop />
       <Navbar />
       <main
         id="main-content"
         tabIndex={-1}
-        className="relative z-10 flex flex-1 flex-col outline-hidden"
+        className="relative z-10 flex flex-1 flex-col bg-background outline-hidden"
       >
         {children}
       </main>
       <Footer />
-      <div className="fixed bottom-5 right-5 z-40">
-        <ThemeToggle className="size-11 bg-card/90 shadow-elevated backdrop-blur-sm transition-transform hover:scale-105 active:scale-95" />
-      </div>
     </div>
   );
 }

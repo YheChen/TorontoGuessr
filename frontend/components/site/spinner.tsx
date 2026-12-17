@@ -1,8 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/**
- * Branded loading spinner: a sweeping azure arc over a faint track ring.
- */
 export function Spinner({
   className,
   size = 28,

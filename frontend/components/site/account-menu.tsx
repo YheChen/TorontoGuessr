@@ -171,7 +171,7 @@ export function AccountMenu() {
             <Button
               variant="outline"
               size="sm"
-              className="rounded-full"
+              className="size-10 p-0 sm:h-9 sm:w-auto sm:px-3"
               aria-label="Account"
             >
               <UserIcon className="size-4" />
@@ -183,10 +183,10 @@ export function AccountMenu() {
           <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuLabel className="font-normal">
               <span className="block text-sm font-semibold">{label}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">
+              <span className="mt-0.5 block wrap-anywhere text-xs text-muted-foreground">
                 {session.email
                   ? session.email
-                  : "Stored in this browser only. Add an email after a game so you can reach it from anywhere."}
+                  : "Saved in this browser only. Add an email after a game to sign in elsewhere."}
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -221,11 +221,9 @@ export function AccountMenu() {
                 Signing out will delete this account
               </AlertDialogTitle>
               <AlertDialogDescription>
-                You have not added an email, so this account only exists in this
-                browser. Signing out is permanent: your streak
-                {displayName ? ` and the name ${displayName}` : " and saved name"}{" "}
-                cannot be recovered. Finish a game and add an email first if you
-                want to keep it.
+                This account has no email. If you sign out, you’ll lose your
+                streak and saved name permanently. To keep them, finish a game
+                and add an email first.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -243,9 +241,10 @@ export function AccountMenu() {
   return (
     <>
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
-        className="rounded-full"
+        aria-label="Sign in"
+        className="size-10 p-0 sm:h-9 sm:w-auto sm:px-3"
         onClick={openDialog}
       >
         <UserIcon className="size-4" />
@@ -257,32 +256,37 @@ export function AccountMenu() {
           <DialogHeader>
             <DialogTitle>Sign in</DialogTitle>
             <DialogDescription>
-              We will email you a link. There is no password, and you never need
-              an account to play.
+              We’ll email you a sign-in link. You can also play as a guest.
             </DialogDescription>
           </DialogHeader>
 
           {stage === "sent" ? (
             <div className="space-y-3">
-              <p className="inline-flex items-start gap-2 text-sm font-medium text-success">
+              <p role="status" className="flex items-start gap-2 wrap-anywhere text-sm font-medium text-success">
                 <Mail className="mt-0.5 size-4 shrink-0" />
                 {message}
               </p>
               <Button
                 type="button"
                 variant="outline"
-                className="w-full rounded-xl"
+                className="w-full"
                 onClick={() => setOpen(false)}
               >
                 Done
               </Button>
             </div>
           ) : (
-            <div className="space-y-3">
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (email.trim() && (stage === "idle" || stage === "error")) startSend();
+              }}
+            >
               <div>
                 <label
                   htmlFor="account-email"
-                  className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+                  className="text-sm font-semibold"
                 >
                   Email
                 </label>
@@ -293,11 +297,7 @@ export function AccountMenu() {
                   autoComplete="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && email.trim() && stage === "idle") {
-                      startSend();
-                    }
-                  }}
+                  required
                   placeholder="you@example.com"
                   disabled={stage !== "idle" && stage !== "error"}
                   className="mt-2"
@@ -306,10 +306,9 @@ export function AccountMenu() {
 
               {(stage === "idle" || stage === "error") && (
                 <Button
-                  type="button"
-                  onClick={startSend}
+                  type="submit"
                   disabled={!email.trim()}
-                  className="w-full rounded-xl"
+                  className="w-full"
                 >
                   Email me a link
                 </Button>
@@ -326,16 +325,16 @@ export function AccountMenu() {
               )}
 
               {stage === "sending" && (
-                <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                <p role="status" className="inline-flex items-center gap-2 text-sm text-muted-foreground">
                   <Spinner size={16} />
                   Sending your link…
                 </p>
               )}
 
               {stage === "error" && message && (
-                <p className="text-sm font-medium text-destructive">{message}</p>
+                <p role="alert" className="wrap-anywhere text-sm font-medium text-destructive">{message}</p>
               )}
-            </div>
+            </form>
           )}
         </DialogContent>
       </Dialog>

@@ -1,14 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  BarChart3,
-  CalendarDays,
-  Flag,
-  Percent,
-  Play,
-} from "lucide-react";
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { BarChart3 } from "lucide-react";
+import { Line, LineChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   ChartContainer,
   ChartTooltip,
@@ -16,20 +10,19 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { PlayButton } from "@/components/site/play-button";
-import { StatCard } from "@/components/site/stat-card";
+import { ScoreRange } from "@/components/score-range";
 import { LoadingScreen, ErrorCard, EmptyState } from "@/components/site/states";
-import { cn } from "@/lib/utils";
 import { fetchGameStats } from "@/lib/api";
 import { daysSinceLaunch, formatDay } from "@/lib/date-toronto";
 import type { GameStatsResponse } from "@/lib/types";
 
 type RangeKey = "day" | "week" | "month" | "all";
 
-const RANGE_OPTIONS: Array<{ key: RangeKey; label: string }> = [
-  { key: "day", label: "24 hours" },
-  { key: "week", label: "7 days" },
-  { key: "month", label: "30 days" },
-  { key: "all", label: "All time" },
+const RANGE_OPTIONS: Array<{ value: RangeKey; label: string }> = [
+  { value: "day", label: "Today" },
+  { value: "week", label: "7 days" },
+  { value: "month", label: "30 days" },
+  { value: "all", label: "All time" },
 ];
 
 function rangeToDays(range: RangeKey): number {
@@ -48,11 +41,11 @@ function rangeToDays(range: RangeKey): number {
 const chartConfig = {
   gamesStarted: {
     label: "Games started",
-    color: "hsl(var(--toronto-azure))",
+    color: "hsl(var(--foreground))",
   },
   gamesFinished: {
     label: "Games finished",
-    color: "hsl(var(--success))",
+    color: "hsl(var(--primary))",
   },
 } satisfies ChartConfig;
 
@@ -75,12 +68,10 @@ export function StatsClient() {
         if (!isCancelled) {
           setStats(response);
         }
-      } catch (error) {
+      } catch {
         if (!isCancelled) {
           setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Could not load game statistics.",
+            "Game activity is unavailable right now. Please try again.",
           );
         }
       } finally {
@@ -98,251 +89,249 @@ export function StatsClient() {
   }, [range, reloadKey]);
 
   const totals = stats?.totals ?? { gamesStarted: 0, gamesFinished: 0 };
-  const completionRate =
-    totals.gamesStarted === 0
-      ? 0
-      : Math.round((totals.gamesFinished / totals.gamesStarted) * 100);
+  // A game can finish after midnight, outside the day it was started.
+  const completionRate = totals.gamesStarted
+    ? `${Math.round((totals.gamesFinished / totals.gamesStarted) * 100)}%`
+    : "—";
 
-  const busiestDay = (stats?.series ?? []).reduce<
-    { date: string; gamesStarted: number } | null
-  >(
+  const busiestDay = (stats?.series ?? []).reduce<{
+    date: string;
+    gamesStarted: number;
+  } | null>(
     (best, entry) =>
       entry.gamesStarted > (best?.gamesStarted ?? 0) ? entry : best,
     null,
   );
 
-  const hasActivity = totals.gamesStarted > 0;
+  const singleDay = stats?.series.length === 1;
+  const metrics = [
+    {
+      label: "Games started",
+      value: totals.gamesStarted.toLocaleString("en-CA"),
+    },
+    {
+      label: "Games finished",
+      value: totals.gamesFinished.toLocaleString("en-CA"),
+    },
+    { label: "Finishes / starts", value: completionRate },
+    {
+      label: "Busiest day",
+      value: busiestDay ? formatDay(busiestDay.date) : "—",
+    },
+  ];
 
   return (
-    <section className="container py-10 sm:py-14">
-      {/* Header */}
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+    <section className="container max-w-5xl py-10 sm:py-14">
+      <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            <BarChart3 className="size-3.5" />
-            Statistics
-          </span>
-          <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
-            How Toronto plays
+          <h1 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+            Game stats
           </h1>
-          <p className="mt-3 max-w-xl text-pretty text-muted-foreground">
-            Live gameplay activity: games started and finished each day, all
-            times in {stats?.timeZone ?? "America/Toronto"}.
+          <p className="mt-3 text-muted-foreground">
+            Games started and finished each day, in Toronto time.
           </p>
         </div>
-
-        {/* Range segmented control */}
-        <div className="-mx-1 overflow-x-auto px-1 pb-1 sm:self-auto">
-          <div className="inline-flex rounded-full border border-border/70 bg-muted/60 p-1 backdrop-blur-sm">
-          {RANGE_OPTIONS.map((option) => {
-            const isActive = option.key === range;
-            return (
-              <button
-                key={option.key}
-                type="button"
-                onClick={() => setRange(option.key)}
-                aria-pressed={isActive}
-                className={cn(
-                  "whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-all",
-                  isActive
-                    ? "bg-card text-foreground shadow-soft"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-          </div>
-        </div>
+        <ScoreRange options={RANGE_OPTIONS} value={range} onChange={setRange} />
       </div>
 
       <div className="mt-8">
-        {isLoading && (
-          <LoadingScreen
-            title="Loading statistics…"
-            description="Aggregating recent games."
-          />
-        )}
-
+        {isLoading && <LoadingScreen title="Loading game stats…" />}
         {!isLoading && errorMessage && (
           <ErrorCard
-            title="Couldn't load statistics"
+            title="Couldn’t load game stats"
             message={errorMessage}
             onRetry={() => setReloadKey((key) => key + 1)}
           />
         )}
-
-        {!isLoading && !errorMessage && stats && (
-          <div className="space-y-6">
-            {/* Stat tiles */}
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <StatCard
-                icon={Play}
-                label="Games started"
-                value={totals.gamesStarted}
-              />
-              <StatCard
-                icon={Flag}
-                label="Games finished"
-                value={totals.gamesFinished}
-              />
-              <StatCard
-                icon={Percent}
-                label="Completion rate"
-                value={completionRate}
-                suffix="%"
-              />
-              <StatCard
-                icon={CalendarDays}
-                label="Busiest day"
-                value={0}
-                display={busiestDay ? formatDay(busiestDay.date) : "No games"}
-              />
-            </div>
-
-            {/* Daily activity chart */}
-            <div className="surface-card rounded-2xl p-5 sm:p-7">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+        {!isLoading &&
+          !errorMessage &&
+          stats &&
+          (totals.gamesStarted === 0 && totals.gamesFinished === 0 ? (
+            <EmptyState
+              icon={BarChart3}
+              title="No games in this range yet"
+              description="Choose a longer period or start a game."
+              action={
+                <PlayButton href="/game" className="mt-1">
+                  Play now
+                </PlayButton>
+              }
+            />
+          ) : (
+            <>
+              <dl className="grid grid-cols-2 gap-y-5 border-y py-6 sm:grid-cols-4">
+                {metrics.map(({ label, value }) => (
+                  <div
+                    key={label}
+                    className="even:border-l even:pl-4 sm:border-l sm:pl-6 sm:first:border-0 sm:first:pl-0 sm:even:pl-6"
+                  >
+                    <dt className="text-xs font-medium text-muted-foreground sm:text-sm">
+                      {label}
+                    </dt>
+                    <dd className="mt-1 text-2xl font-semibold tracking-tight tabular lg:text-3xl">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-semibold tracking-tight">
-                    Daily activity
+                  <h2 className="text-xl font-semibold tracking-tight">
+                    {singleDay ? "Today’s activity" : "Daily activity"}
                   </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {stats.rangeStart && stats.rangeEnd
-                      ? stats.rangeStart === stats.rangeEnd
+                  <p
+                    role="status"
+                    className="mt-1 text-sm text-muted-foreground"
+                  >
+                    {stats.rangeStart &&
+                      stats.rangeEnd &&
+                      (singleDay
                         ? formatDay(stats.rangeStart)
-                        : `${formatDay(stats.rangeStart)} to ${formatDay(stats.rangeEnd)}`
-                      : `Last ${stats.days} days`}
+                        : `${formatDay(stats.rangeStart)} to ${formatDay(stats.rangeEnd)}`)}
                   </p>
                 </div>
-                <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className="size-2.5 rounded-full bg-toronto-azure"
-                      aria-hidden="true"
-                    />
-                    Started
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className="size-2.5 rounded-full bg-success"
-                      aria-hidden="true"
-                    />
-                    Finished
-                  </span>
-                </div>
+                {!singleDay && (
+                  <div className="flex gap-5 text-sm text-muted-foreground">
+                    <span className="inline-flex items-center gap-2">
+                      <span className="w-5 border-t-2 border-foreground" />
+                      Started
+                    </span>
+                    <span className="inline-flex items-center gap-2">
+                      <span className="w-5 border-t-2 border-dashed border-primary" />
+                      Finished
+                    </span>
+                  </div>
+                )}
               </div>
-
-              {hasActivity ? (
-                <ChartContainer
-                  config={chartConfig}
-                  className="mt-6 aspect-auto h-[300px] w-full"
-                >
-                  <AreaChart
-                    data={stats.series}
-                    margin={{ top: 8, left: 0, right: 8, bottom: 0 }}
-                  >
-                    <defs>
-                      <linearGradient
-                        id="fillStarted"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="5%"
-                          stopColor="var(--color-gamesStarted)"
-                          stopOpacity={0.32}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor="var(--color-gamesStarted)"
-                          stopOpacity={0.02}
-                        />
-                      </linearGradient>
-                      <linearGradient
-                        id="fillFinished"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="5%"
-                          stopColor="var(--color-gamesFinished)"
-                          stopOpacity={0.32}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor="var(--color-gamesFinished)"
-                          stopOpacity={0.02}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      vertical={false}
-                      strokeDasharray="3 3"
-                      stroke="hsl(var(--border))"
-                    />
-                    <XAxis
-                      dataKey="date"
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={10}
-                      minTickGap={32}
-                      tickFormatter={formatDay}
-                    />
-                    <YAxis
-                      width={36}
-                      tickLine={false}
-                      axisLine={false}
-                      allowDecimals={false}
-                    />
-                    <ChartTooltip
-                      cursor={false}
-                      content={
-                        <ChartTooltipContent
-                          labelFormatter={(value) => formatDay(String(value))}
-                        />
-                      }
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="gamesStarted"
-                      stroke="var(--color-gamesStarted)"
-                      strokeWidth={2}
-                      fill="url(#fillStarted)"
-                      dot={stats.series.length <= 2}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="gamesFinished"
-                      stroke="var(--color-gamesFinished)"
-                      strokeWidth={2}
-                      fill="url(#fillFinished)"
-                      dot={stats.series.length <= 2}
-                    />
-                  </AreaChart>
-                </ChartContainer>
+              {singleDay ? (
+                <dl className="mt-6 space-y-4">
+                  {(["gamesStarted", "gamesFinished"] as const).map((key) => (
+                    <div key={key}>
+                      <dt className="text-sm font-medium">
+                        {chartConfig[key].label}
+                      </dt>
+                      <dd className="mt-1.5 flex items-center gap-4 text-sm font-semibold tabular">
+                        <div
+                          className="h-3 flex-1 overflow-hidden rounded-sm bg-muted"
+                          aria-hidden="true"
+                        >
+                          <div
+                            style={{
+                              width: `${(totals[key] / Math.max(totals.gamesStarted, totals.gamesFinished)) * 100}%`,
+                              backgroundColor: chartConfig[key].color,
+                            }}
+                            className="h-full"
+                          />
+                        </div>
+                        <span className="w-16 text-right">
+                          {totals[key].toLocaleString("en-CA")}
+                        </span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               ) : (
-                <EmptyState
-                  icon={BarChart3}
-                  title="No games in this range yet"
-                  description="Start a game and it will show up here within moments."
-                  action={
-                    <PlayButton href="/game" className="mt-1 rounded-xl">
-                      <Play className="size-4" />
-                      Play now
-                    </PlayButton>
-                  }
-                  className="mt-6"
-                />
+                <>
+                  <ChartContainer
+                    config={chartConfig}
+                    className="mt-6 aspect-auto h-60 w-full focus-within:ring-2 focus-within:ring-ring sm:h-80"
+                  >
+                    <LineChart
+                      data={stats.series}
+                      accessibilityLayer
+                      title="Games started and finished per day"
+                      margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
+                    >
+                      <CartesianGrid
+                        vertical={false}
+                        stroke="hsl(var(--border))"
+                      />
+                      <XAxis
+                        dataKey="date"
+                        tickLine={false}
+                        axisLine={false}
+                        tickMargin={10}
+                        minTickGap={24}
+                        tickFormatter={formatDay}
+                      />
+                      <YAxis
+                        width={36}
+                        tickLine={false}
+                        axisLine={false}
+                        allowDecimals={false}
+                      />
+                      <ChartTooltip
+                        content={
+                          <ChartTooltipContent
+                            labelFormatter={(value) => formatDay(String(value))}
+                          />
+                        }
+                      />
+                      <Line
+                        dataKey="gamesStarted"
+                        stroke="var(--color-gamesStarted)"
+                        strokeWidth={2}
+                        dot={stats.series.length <= 7}
+                        isAnimationActive={false}
+                      />
+                      <Line
+                        dataKey="gamesFinished"
+                        stroke="var(--color-gamesFinished)"
+                        strokeWidth={2}
+                        strokeDasharray="6 3"
+                        dot={stats.series.length <= 7}
+                        isAnimationActive={false}
+                      />
+                    </LineChart>
+                  </ChartContainer>
+                  <details className="mt-6 border-t pt-4 text-sm">
+                    <summary className="w-fit cursor-pointer font-medium">
+                      View daily counts
+                    </summary>
+                    <div className="mt-3 max-h-72 overflow-auto" tabIndex={0}>
+                      <table className="w-full text-right tabular">
+                        <caption className="sr-only">Games per day</caption>
+                        <thead className="sticky top-0 bg-background text-muted-foreground">
+                          <tr>
+                            <th
+                              scope="col"
+                              className="py-2 text-left font-medium"
+                            >
+                              Date
+                            </th>
+                            <th scope="col" className="font-medium">
+                              Started
+                            </th>
+                            <th scope="col" className="font-medium">
+                              Finished
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {stats.series.map(
+                            ({ date, gamesStarted, gamesFinished }) => (
+                              <tr key={date}>
+                                <th
+                                  scope="row"
+                                  className="py-2 text-left font-normal"
+                                >
+                                  <time dateTime={date}>
+                                    {formatDay(date)}, {date.slice(0, 4)}
+                                  </time>
+                                </th>
+                                <td>{gamesStarted.toLocaleString("en-CA")}</td>
+                                <td>{gamesFinished.toLocaleString("en-CA")}</td>
+                              </tr>
+                            ),
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                </>
               )}
-            </div>
-          </div>
-        )}
+            </>
+          ))}
       </div>
     </section>
   );

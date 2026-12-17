@@ -1,118 +1,39 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * Transparent (background-removed) CN Tower line-art served from /public.
- * Rendered black on light surfaces and inverted to white in dark mode.
- * Falls back to the built-in glyph if the file is missing.
- */
-const LOGO_SRC = "/cntower-mark.png";
-const LOGO_RATIO = 66 / 250; // intrinsic width / height of the trimmed mark
-
-interface BrandMarkProps {
-  className?: string;
-  /** Size of the square logo in pixels. */
-  size?: number;
-  withWordmark?: boolean;
-  /** Tailwind text size class for the wordmark. */
-  wordmarkClassName?: string;
-}
-
-/**
- * Brand logo: uses a custom image at {@link LOGO_SRC} when available, otherwise
- * falls back to the built-in CN Tower glyph in a gradient tile. Optionally
- * followed by the TorontoGuessr wordmark.
- */
-export function BrandMark({
-  className,
-  size = 36,
-  withWordmark = false,
-  wordmarkClassName,
-}: BrandMarkProps) {
-  // Default to the built-in glyph and only swap in the custom image once it has
-  // verifiably loaded, so a missing file never flashes a broken-image icon.
-  const [hasLogo, setHasLogo] = useState(false);
-
-  useEffect(() => {
-    const probe = new window.Image();
-    probe.onload = () => setHasLogo(true);
-    probe.onerror = () => setHasLogo(false);
-    probe.src = LOGO_SRC;
-  }, []);
-
+/** A front-facing streetcar with a trolley pole and rails. */
+export function BrandMark({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
-      {hasLogo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={LOGO_SRC}
-          alt=""
-          width={Math.round(size * LOGO_RATIO)}
-          height={size}
-          style={{ height: size, width: "auto" }}
-          className="shrink-0 select-none object-contain dark:invert"
-          aria-hidden="true"
+    <span className={cn("inline-flex items-center gap-2", className)}>
+      <svg
+        viewBox="0 0 36 44"
+        fill="none"
+        aria-hidden="true"
+        className="h-[1.65em] w-auto shrink-0 text-primary"
+      >
+        <path
+          d="M20 8 27 2M22 2h10M10 34l-5 8m21-8 5 8M8 39h20"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
         />
-      ) : (
-        <span
-          className="relative grid shrink-0 place-items-center rounded-[30%] bg-linear-to-br from-toronto-azure to-toronto-sky text-white shadow-glow ring-1 ring-inset ring-white/20"
-          style={{ width: size, height: size }}
-          aria-hidden="true"
-        >
-          <TowerGlyph className="h-[62%] w-[62%]" />
-        </span>
-      )}
-      {withWordmark && (
-        <span
-          className={cn(
-            "font-semibold tracking-tight text-foreground",
-            wordmarkClassName ?? "text-lg",
-          )}
-        >
-          Toronto<span className="text-toronto-red">Guessr</span>
-        </span>
-      )}
+        <path
+          d="M3 14Q3 7 18 7t15 7v17q0 5-5 5H8q-5 0-5-5Z"
+          fill="currentColor"
+        />
+        <path
+          d="M7 16h9.7v9H7zm12.3 0H29v9h-9.7z"
+          className="fill-background"
+        />
+        <path
+          d="M13 12h10"
+          strokeWidth="2"
+          strokeLinecap="round"
+          className="stroke-background"
+        />
+        <circle cx="9" cy="30" r="2" className="fill-background" />
+        <circle cx="27" cy="30" r="2" className="fill-background" />
+      </svg>
+      <span className="font-extrabold tracking-[-0.055em]">TorontoGuessr</span>
     </span>
-  );
-}
-
-/** Minimal stylized CN Tower mark (fallback when no logo image is provided). */
-export function TowerGlyph({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      {/* antenna */}
-      <path
-        d="M12 1.5V5"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      {/* main shaft */}
-      <path
-        d="M10.4 22V9.2C10.4 8 11 7 12 7s1.6 1 1.6 2.2V22"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      {/* sky pod */}
-      <path
-        d="M9 11.2c0-1 1.35-1.7 3-1.7s3 .7 3 1.7-1.35 1.6-3 1.6-3-.6-3-1.6Z"
-        fill="currentColor"
-      />
-      {/* base */}
-      <path
-        d="M8.5 22h7"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }

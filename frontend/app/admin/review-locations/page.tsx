@@ -3,15 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
-  Inbox,
-  Trash2,
   Check,
   X,
   ChevronLeft,
   ChevronRight,
   RotateCcw,
   MapPin,
-  Hash,
 } from "lucide-react";
 import { ReviewLocationPanorama } from "@/components/review-location-panorama";
 import { ReviewLocationMap } from "@/components/review-location-map";
@@ -264,14 +261,10 @@ export default function ReviewLocationsPage() {
     {
       label: "In queue",
       value: queue?.total ?? 0,
-      icon: Inbox,
-      tone: "bg-accent text-primary",
     },
     {
       label: "Rejected",
       value: queue?.rejectedCount ?? 0,
-      icon: Trash2,
-      tone: "bg-destructive/12 text-destructive",
     },
     {
       label: "Position",
@@ -279,8 +272,6 @@ export default function ReviewLocationsPage() {
         queue && currentEntry
           ? `${queue.index + 1} / ${queue.total}`
           : "-",
-      icon: Hash,
-      tone: "bg-secondary text-secondary-foreground",
     },
   ] as const;
 
@@ -289,11 +280,7 @@ export default function ReviewLocationsPage() {
       {/* Header + access */}
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            <ShieldCheck className="size-3.5" />
-            Admin
-          </span>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
+          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
             Location review
           </h1>
           <p className="mt-3 max-w-2xl text-pretty text-muted-foreground">
@@ -302,13 +289,13 @@ export default function ReviewLocationsPage() {
           </p>
         </div>
 
-        <div className="surface-card w-full max-w-md rounded-2xl p-5">
+        <div className="surface-card w-full max-w-md rounded-lg p-5 lg:shrink-0">
           <div className="flex items-center gap-2">
             <ShieldCheck className="size-4 text-primary" />
             <h2 className="text-sm font-semibold">Admin access</h2>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Enter the shared review token configured on the backend.
+            Enter your review token to open the queue.
           </p>
           <Input
             type="password"
@@ -318,7 +305,7 @@ export default function ReviewLocationsPage() {
             aria-label="Admin review token"
             className="mt-3"
           />
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" onClick={() => void handleConnect()}>
               Connect
             </Button>
@@ -341,23 +328,16 @@ export default function ReviewLocationsPage() {
         </div>
       </div>
 
-      {/* Stat tiles */}
-      <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
-        {tiles.map((tile) => (
-          <div key={tile.label} className="surface-card rounded-2xl p-5">
-            <span
-              className={cn(
-                "grid size-9 place-items-center rounded-lg",
-                tile.tone,
-              )}
-            >
-              <tile.icon className="size-5" />
-            </span>
-            <p className="mt-3 text-2xl font-bold tabular">{tile.value}</p>
-            <p className="text-sm text-muted-foreground">{tile.label}</p>
-          </div>
-        ))}
-      </div>
+      {queue && (
+        <dl className="mt-8 grid grid-cols-3 divide-x border-y py-5">
+          {tiles.map((tile) => (
+            <div key={tile.label} className="px-3 first:pl-0 last:pr-0 sm:px-6">
+              <dt className="text-sm text-muted-foreground">{tile.label}</dt>
+              <dd className="mt-1 text-xl font-semibold tabular sm:text-2xl">{tile.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {/* Messages */}
       {(errorMessage || statusMessage) && (
@@ -380,21 +360,15 @@ export default function ReviewLocationsPage() {
 
       {/* Body */}
       <div className="mt-6">
-        {!adminToken && (
-          <div className="surface-card rounded-2xl p-8 text-center text-sm text-muted-foreground">
-            Connect with a valid admin token to load the review queue.
-          </div>
-        )}
-
         {adminToken && isLoading && !queue && (
-          <div className="surface-card flex items-center justify-center gap-3 rounded-2xl py-16 text-sm text-muted-foreground">
+          <div className="surface-card flex items-center justify-center gap-3 rounded-lg py-16 text-sm text-muted-foreground">
             <Spinner size={26} />
             Loading review queue…
           </div>
         )}
 
         {adminToken && !isLoading && queue && !currentEntry && (
-          <div className="surface-card flex flex-col items-center gap-4 rounded-2xl px-8 py-14 text-center">
+          <div className="surface-card flex flex-col items-center gap-4 rounded-lg px-8 py-14 text-center">
             <span className="grid size-12 place-items-center rounded-full bg-success/12 text-success ring-1 ring-inset ring-success/25">
               <Check className="size-6" />
             </span>
@@ -420,16 +394,16 @@ export default function ReviewLocationsPage() {
           <div className="grid items-start gap-6 xl:grid-cols-[1.55fr_1fr]">
             {/* Panorama + actions */}
             <div className="space-y-4">
-              <div className="surface-card flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+              <div className="surface-card flex items-center justify-between gap-3 rounded-lg px-4 py-3">
                 <Badge variant={getStatusVariant(currentEntry.reviewStatus)}>
                   {getStatusLabel(currentEntry.reviewStatus)}
                 </Badge>
-                <span className="font-mono-accent text-xs text-muted-foreground">
+                <span className="font-mono-accent wrap-anywhere text-xs text-muted-foreground">
                   {currentEntry.id}
                 </span>
               </div>
 
-              <div className="surface-card rounded-2xl p-2.5">
+              <div className="surface-card rounded-lg p-2.5">
                 <ReviewLocationPanorama
                   key={`panorama-${currentEntry.id}`}
                   panoId={currentEntry.panoId}
@@ -441,7 +415,7 @@ export default function ReviewLocationsPage() {
               </div>
 
               {/* Action toolbar */}
-              <div className="glass-strong sticky bottom-4 z-10 rounded-2xl p-3 shadow-elevated">
+              <div className="surface-card sticky bottom-4 z-10 rounded-lg p-3 shadow-elevated">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Button
                     type="button"
@@ -507,7 +481,7 @@ export default function ReviewLocationsPage() {
 
             {/* Map + details */}
             <div className="space-y-4">
-              <div className="surface-card rounded-2xl p-2.5">
+              <div className="surface-card rounded-lg p-2.5">
                 <ReviewLocationMap
                   key={`map-${currentEntry.id}`}
                   location={{
@@ -517,7 +491,7 @@ export default function ReviewLocationsPage() {
                 />
               </div>
 
-              <div className="surface-card rounded-2xl p-6">
+              <div className="surface-card rounded-lg p-6">
                 <div className="flex items-center gap-2">
                   <MapPin className="size-4 text-primary" />
                   <h3 className="text-base font-semibold">Location details</h3>

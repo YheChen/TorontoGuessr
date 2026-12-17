@@ -1,6 +1,6 @@
 import type React from "react";
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -11,7 +11,14 @@ import { getSiteUrl } from "@/lib/site-url";
 const inter = Inter({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-sans",
+  variable: "--font-inter",
+});
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-fraunces",
+  axes: ["opsz"],
 });
 
 const siteUrl = getSiteUrl();
@@ -19,7 +26,7 @@ const siteUrl = getSiteUrl();
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "TorontoGuessr: How well do you know the 6ix?",
+    default: "How well do you know Toronto? · TorontoGuessr",
     template: "%s · TorontoGuessr",
   },
   description:
@@ -38,7 +45,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: siteUrl,
-    title: "TorontoGuessr: How well do you know the 6ix?",
+    title: "How well do you know Toronto? · TorontoGuessr",
     description:
       "Drop into Toronto Street View, read the city, and pin your guess across five rounds.",
     siteName: "TorontoGuessr",
@@ -53,7 +60,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "TorontoGuessr: How well do you know the 6ix?",
+    title: "How well do you know Toronto? · TorontoGuessr",
     description:
       "Drop into Toronto Street View, read the city, and pin your guess across five rounds.",
     images: ["/TorontoGuessrThumbnail.webp"],
@@ -65,8 +72,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f8fc" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a1020" },
+    { media: "(prefers-color-scheme: light)", color: "#faf9f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#111822" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -78,7 +85,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${fraunces.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         {/* Warm up Google Maps origins before the game page needs them. */}
         <link rel="preconnect" href="https://maps.googleapis.com" />
@@ -98,10 +109,10 @@ export default function RootLayout({
           data-website-id="aabe665b-45c4-4c8e-98fb-e0d6265a3509"
         ></script>
       </head>
-      <body className={`${inter.variable} font-sans`}>
+      <body className="font-sans">
         <ThemeProvider
           attribute="class"
-          defaultTheme="dark"
+          defaultTheme="light"
           enableSystem={false}
           disableTransitionOnChange
         >

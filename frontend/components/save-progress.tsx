@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, CloudUpload, Flame, Mail, ShieldCheck, Trophy } from "lucide-react";
+import { Mail, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Turnstile, isTurnstileConfigured } from "@/components/turnstile";
@@ -192,59 +192,62 @@ export function SaveProgress({
 
   if (stage === "done" && session) {
     return (
-      <div className="surface-card mt-5 rounded-2xl p-6 sm:p-7">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="size-4 text-success" />
-          <h3 className="text-sm font-semibold">Progress is being saved</h3>
-        </div>
+      <div className="mt-8 border-t pt-6">
+        <h2 className="text-xl font-semibold tracking-tight">Your account</h2>
         {/* Says what is actually true, which it did not before: it claimed the
             streak was on the account while profiles.current_streak was read in
             six places and written in none. It is written now, derived from the
             games filed under the account, but a brand new account has none of
             those yet, because signing in happens on this very screen. So it only
             promises the streak once the server has actually counted one. */}
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
           {profile?.currentStreak
-            ? `Your ${profile.currentStreak} day streak is stored on your account.`
-            : "Your name and finished games are stored on your account. Your streak moves across once you finish a game while signed in."}
+            ? `Your ${profile.currentStreak}-day streak is saved.`
+            : "Finish a game while signed in to save your streak and game history."}
         </p>
 
         <div className="mt-4">
           <label
             htmlFor="profile-name"
-            className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+            className="text-sm font-semibold"
           >
             Display name
           </label>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <form
+            className="mt-2 flex flex-col gap-2 sm:flex-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!isSavingName && name.length >= 3) void handleSaveName();
+            }}
+          >
             <Input
               id="profile-name"
+              aria-describedby="profile-name-help"
               value={name}
               onChange={(event) =>
                 setName(event.target.value.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16))
               }
               placeholder={profile?.displayName ?? "Pick a name"}
               maxLength={16}
-              className="sm:flex-1"
+              className="min-w-0 sm:flex-1"
             />
             <Button
-              type="button"
-              onClick={() => void handleSaveName()}
+              type="submit"
               disabled={isSavingName || name.length < 3}
-              className="rounded-xl sm:min-w-[120px]"
+              className="sm:min-w-[120px]"
             >
               {isSavingName ? "Saving…" : "Save name"}
             </Button>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            3 to 16 characters: letters, numbers, and underscores. This is also
-            the name your scores appear under on the leaderboard.
+          </form>
+          <p id="profile-name-help" className="mt-2 text-xs text-muted-foreground">
+            Use 3–16 letters, numbers or underscores. This name appears on the leaderboard.
           </p>
           {nameMessage && (
-            <p className="mt-2 text-sm font-medium text-foreground">{nameMessage}</p>
+            <p role="status" className="mt-2 text-sm font-medium">{nameMessage}</p>
           )}
           {leaderboardStatus && (
             <p
+              role={leaderboardStatus.kind === "saved" ? "status" : "alert"}
               className={cn(
                 "mt-2 inline-flex items-center gap-1.5 text-sm font-medium",
                 leaderboardStatus.kind === "saved"
@@ -264,8 +267,8 @@ export function SaveProgress({
             there is no email on it: with one, recovery already works. */}
         {session.email ? (
           <div className="mt-5 border-t border-border/70 pt-4">
-            <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Mail className="size-3.5 text-success" />
+            <p className="flex items-start gap-1.5 wrap-anywhere text-sm text-muted-foreground">
+              <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
               Reachable at {session.email}, so you can sign in on any device.
             </p>
           </div>
@@ -273,13 +276,20 @@ export function SaveProgress({
           <div className="mt-5 border-t border-border/70 pt-4">
             <label
               htmlFor="profile-email"
-              className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+              className="text-sm font-semibold"
             >
               Email (optional)
             </label>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <form
+              className="mt-2 flex flex-col gap-2 sm:flex-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!isAttaching && isLikelyEmail(email)) void handleAttachEmail();
+              }}
+            >
               <Input
                 id="profile-email"
+                aria-describedby="profile-email-help"
                 type="email"
                 inputMode="email"
                 autoComplete="email"
@@ -290,27 +300,26 @@ export function SaveProgress({
                   setEmailFailed(false);
                 }}
                 placeholder="you@example.com"
-                className="sm:flex-1"
+                className="min-w-0 sm:flex-1"
               />
               <Button
-                type="button"
+                type="submit"
                 variant="outline"
-                onClick={() => void handleAttachEmail()}
                 disabled={isAttaching || !isLikelyEmail(email)}
-                className="rounded-xl sm:min-w-[120px]"
+                className="sm:min-w-[120px]"
               >
                 {isAttaching ? "Sending…" : "Add email"}
               </Button>
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Right now this account lives only in this browser. Clearing your
-              data loses it. Adding an email lets you sign in anywhere, and keeps
-              the same streak and name.
+            </form>
+            <p id="profile-email-help" className="mt-2 text-sm text-muted-foreground">
+              Your account lives only in this browser. Confirm your email to
+              keep access if you switch devices or clear your data.
             </p>
             {emailMessage && (
               <p
+                role={emailFailed ? "alert" : "status"}
                 className={cn(
-                  "mt-2 inline-flex items-start gap-1.5 text-sm font-medium",
+                  "mt-2 flex items-start gap-1.5 wrap-anywhere text-sm font-medium",
                   emailFailed ? "text-destructive" : "text-success"
                 )}
               >
@@ -325,23 +334,20 @@ export function SaveProgress({
   }
 
   return (
-    <div className="surface-card mt-5 rounded-2xl p-6 sm:p-7">
-      <div className="flex items-center gap-2">
-        <Flame className="size-4 text-toronto-gold" />
-        <h3 className="text-sm font-semibold">Keep your streak</h3>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Your streak currently lives in this browser only, so clearing your data or
-        switching devices loses it. Save it to keep it. No email needed.
+    <div className="mt-8 border-t pt-6">
+      <h2 className="text-xl font-semibold tracking-tight">Keep your streak</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Save your progress in this browser. You can add an email later to
+        sign in on another device.
       </p>
 
       {stage === "idle" && (
         <Button
           type="button"
           onClick={() => setStage("verifying")}
-          className="mt-4 rounded-xl"
+          variant="outline"
+          className="mt-4"
         >
-          <CloudUpload className="size-4" />
           Save my progress
         </Button>
       )}
@@ -359,15 +365,14 @@ export function SaveProgress({
       )}
 
       {stage === "signing-in" && (
-        <p className="mt-4 inline-flex items-center gap-2 text-sm text-muted-foreground">
-          <Check className="size-4" />
+        <p role="status" className="mt-4 text-sm text-muted-foreground">
           Setting up your account…
         </p>
       )}
 
       {stage === "error" && (
         <div className="mt-4">
-          <p className="text-sm font-medium text-destructive">{errorMessage}</p>
+          <p role="alert" className="text-sm font-medium text-destructive">{errorMessage}</p>
           <Button
             type="button"
             variant="outline"
@@ -375,7 +380,7 @@ export function SaveProgress({
               setErrorMessage(null);
               setStage("verifying");
             }}
-            className="mt-3 rounded-xl"
+            className="mt-3"
           >
             Try again
           </Button>

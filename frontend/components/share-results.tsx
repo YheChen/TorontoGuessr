@@ -20,16 +20,18 @@ interface ShareResultsProps {
 /** Copies (or natively shares) a Wordle-style summary of the finished game. */
 export function ShareResults(props: ShareResultsProps) {
   const [copied, setCopied] = useState(false);
+  const [manualCopy, setManualCopy] = useState<string | null>(null);
 
   const handleShare = async () => {
     const text = buildShareText(props);
+    setManualCopy(null);
 
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ text });
         return;
-      } catch {
-        // Cancelled or unsupported payload: fall through to the clipboard.
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
       }
     }
 
@@ -38,29 +40,43 @@ export function ShareResults(props: ShareResultsProps) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Clipboard unavailable (permissions); nothing sensible to do.
+      setManualCopy(text);
     }
   };
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="xl"
-      onClick={() => void handleShare()}
-      className="rounded-2xl"
-    >
-      {copied ? (
-        <>
-          <Check className="size-5 text-success" />
-          Copied!
-        </>
-      ) : (
-        <>
-          <Share2 className="size-5" />
-          Share result
-        </>
+    <div className="min-w-0">
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => void handleShare()}
+        className="h-11 w-full px-2"
+        aria-live="polite"
+      >
+        {copied ? (
+          <>
+            <Check aria-hidden="true" className="text-success" />
+            Copied
+          </>
+        ) : (
+          <>
+            <Share2 aria-hidden="true" />
+            Share result
+          </>
+        )}
+      </Button>
+      {manualCopy && (
+        <label className="mt-2 block text-xs text-muted-foreground">
+          Copy your result
+          <textarea
+            readOnly
+            rows={4}
+            value={manualCopy}
+            onFocus={(event) => event.currentTarget.select()}
+            className="mt-1 w-full rounded-md border border-input bg-card p-2 text-sm"
+          />
+        </label>
       )}
-    </Button>
+    </div>
   );
 }

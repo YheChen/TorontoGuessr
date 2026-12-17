@@ -42,7 +42,7 @@ export function StreakBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full bg-toronto-gold/15 px-3 py-1.5 text-xs font-semibold text-toronto-gold ring-1 ring-inset ring-toronto-gold/30",
+        "inline-flex items-center gap-1.5 text-sm font-semibold text-toronto-gold",
         className,
       )}
       title={
@@ -54,7 +54,7 @@ export function StreakBadge({
       <Flame className="size-3.5" aria-hidden="true" />
       {days} in a row
       {showBest && value.best > value.current && (
-        <span className="font-medium text-toronto-gold/70">
+        <span className="font-medium text-muted-foreground">
           best {value.best}
         </span>
       )}

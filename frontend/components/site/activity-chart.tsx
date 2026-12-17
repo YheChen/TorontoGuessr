@@ -12,8 +12,15 @@ const BAR_GAP = 0.3;
 /** Room above the busiest day's bar for its label. */
 const HEADROOM = 1.25;
 
-/** A month label starting past this fraction of the width would run off the edge. */
-const LAST_TICK_POSITION = 0.94;
+/** Label months at regular intervals, leaving room at the right edge. */
+function visibleMonths(days: DailyGameStatsEntry[], maxLabels: number) {
+  const spacing = days.length / maxLabels;
+  const interval = [1, 2, 3, 4, 6].find((step) => step * 28 >= spacing) ?? 12;
+  return monthTicks(days).filter(({ index }) => {
+    const month = Number(days[index].date.slice(5, 7)) - 1;
+    return month % interval === 0 && days.length - index >= spacing / 2;
+  });
+}
 
 /**
  * Gridline spacing: the largest 1, 2 or 5 times a power of ten that fits in
@@ -74,9 +81,6 @@ export function ActivityChart({
   const busiestIndex = days.findIndex((day) => day.date === busiestDay.date);
   const peakX = (busiestIndex + 0.5) / count;
   const peakAlign = peakX > 0.7 ? "end" : peakX < 0.3 ? "start" : "center";
-  const ticks = monthTicks(days).filter(
-    (tick) => tick.index / count <= LAST_TICK_POSITION,
-  );
 
   const first = days[0];
   const last = days.at(-1);
@@ -148,17 +152,28 @@ export function ActivityChart({
         </div>
       </div>
 
-      <div aria-hidden="true" className="relative h-7 border-t border-border">
-        {ticks.map((tick) => (
-          <span
-            key={tick.index}
-            className="absolute top-2 text-xs leading-none text-muted-foreground"
-            style={{ left: `${(tick.index / count) * 100}%` }}
-          >
-            {tick.label}
-          </span>
-        ))}
-      </div>
+      {[5, 9].map((maxLabels) => (
+        <div
+          key={maxLabels}
+          aria-hidden="true"
+          className={cn(
+            "relative h-10 border-t border-border",
+            maxLabels === 5 ? "sm:hidden" : "hidden sm:block",
+          )}
+        >
+          {visibleMonths(days, maxLabels).map((tick) => (
+            <span
+              key={tick.index}
+              className="absolute top-2 w-8 text-xs leading-tight text-muted-foreground"
+              style={{
+                left: `min(${(tick.index / count) * 100}%, 100% - 2rem)`,
+              }}
+            >
+              {tick.label}
+            </span>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
