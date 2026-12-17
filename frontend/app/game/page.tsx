@@ -5,14 +5,11 @@ import Link from "next/link";
 import {
   Trophy,
   RotateCcw,
-  Save,
   CalendarCheck,
   Check,
   Flag,
-  MapPin,
   Crosshair,
   Play,
-  Swords,
 } from "lucide-react";
 import { GameHUD } from "@/components/game-hud";
 import { GameMap } from "@/components/game-map";
@@ -24,7 +21,6 @@ import {
   ErrorCard,
   LoadingScreen,
 } from "@/components/site/states";
-import { CountUp } from "@/components/site/count-up";
 import { PlayLimitScreen } from "@/components/site/play-limit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,13 +77,6 @@ type GameState =
   | "play-limit";
 
 const MAX_ROUND_SCORE = 5000;
-
-function tierBarColor(score: number): string {
-  if (score >= 4000) return "bg-success";
-  if (score >= 2000) return "bg-primary";
-  if (score > 0) return "bg-toronto-gold";
-  return "bg-muted-foreground/40";
-}
 
 export default function Game() {
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -470,14 +459,14 @@ export default function Game() {
       {inStage && (
         <section
           data-testid="game-stage"
-          className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-4 lg:px-6"
+          className="mx-auto w-full max-w-[1600px] px-2 py-2 sm:px-4 lg:px-6"
         >
           <div
             className={cn(
               "relative",
               isPlaying
-                ? "lg:h-[calc(100dvh-8rem)] lg:min-h-[560px]"
-                : "lg:grid lg:grid-cols-[minmax(0,420px)_1fr] lg:gap-5",
+                ? "grid min-h-[482px] h-[calc(100dvh-5rem)] grid-rows-[minmax(214px,1.2fr)_minmax(260px,1fr)] gap-2 min-[540px]:max-lg:landscape:min-h-[260px] min-[540px]:max-lg:landscape:grid-cols-2 min-[540px]:max-lg:landscape:grid-rows-1 lg:block lg:min-h-[420px]"
+                : "mx-auto grid max-w-7xl gap-3 min-[600px]:grid-cols-2 md:grid-cols-[minmax(0,390px)_1fr] md:gap-5 md:py-4",
             )}
           >
             {/* Panorama: fills the stage while playing. During results it stays
@@ -489,9 +478,10 @@ export default function Game() {
             <div
               inert={inResults}
               className={cn(
-                "relative h-[46vh] min-h-[300px] w-full lg:absolute lg:inset-0 lg:h-full",
-                inResults &&
-                  "pointer-events-none invisible absolute inset-x-0 top-0 opacity-0",
+                "w-full [&>div]:min-h-0 [&>div]:rounded-lg",
+                inResults
+                  ? "pointer-events-none invisible absolute inset-0 h-full opacity-0"
+                  : "relative min-h-0 lg:absolute lg:inset-0",
               )}
             >
               {panoramaRound && (
@@ -507,7 +497,7 @@ export default function Game() {
             {/* HUD */}
             <div
               className={cn(
-                "pointer-events-none absolute inset-x-0 top-0 z-20 p-3 sm:p-4",
+                "pointer-events-none absolute inset-x-0 top-0 z-20 p-2 min-[540px]:max-lg:landscape:right-1/2 lg:p-4",
                 inResults && "hidden",
               )}
             >
@@ -516,18 +506,7 @@ export default function Game() {
                   currentRound={currentRound}
                   totalRounds={totalRounds}
                   scores={scores}
-                  badgeSlot={
-                    mode === "daily" ? (
-                      <span className="pointer-events-auto inline-flex items-center rounded-full bg-toronto-red px-3 py-1.5 text-xs font-bold uppercase tracking-[0.08em] text-white shadow-elevated">
-                        Daily
-                      </span>
-                    ) : mode === "challenge" ? (
-                      <span className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-toronto-gold px-3 py-1.5 text-xs font-bold uppercase tracking-[0.08em] text-toronto-navy shadow-elevated">
-                        <Swords className="size-3.5" />
-                        Challenge
-                      </span>
-                    ) : undefined
-                  }
+                  mode={mode}
                   timerSlot={
                     <RoundCountdown
                       timeLimit={timeLimit}
@@ -543,7 +522,7 @@ export default function Game() {
             {/* Result card: grid column one during results */}
             <div
               data-testid="round-result"
-              className={cn("mt-3 lg:mt-0", !inResults && "hidden")}
+              className={cn("min-w-0", !inResults && "hidden")}
             >
               {inResults && currentResult && (
                 <RoundResultCard
@@ -555,6 +534,7 @@ export default function Game() {
                   roundNumber={currentResult.roundNumber}
                   totalRounds={totalRounds}
                   rejectedLate={currentResult.guessRejectedLate ?? false}
+                  advancing={gameState === "advancing"}
                 />
               )}
             </div>
@@ -563,50 +543,20 @@ export default function Game() {
                 comparison map (grid column two) during results. */}
             <div
               className={cn(
-                "z-20",
-                isPlaying
-                  ? "relative mt-3 lg:absolute lg:bottom-4 lg:right-4 lg:mt-0 lg:w-[360px] xl:w-[400px]"
-                  : "relative mt-3 lg:mt-0",
+                "relative z-20 min-w-0",
+                isPlaying &&
+                  "lg:absolute lg:right-4 lg:bottom-4 lg:w-[360px] xl:w-[400px]",
               )}
             >
               <div
                 className={cn(
-                  "pointer-events-auto overflow-hidden rounded-2xl",
+                  "flex flex-col gap-2",
                   isPlaying
-                    ? "glass-strong flex h-[48vh] min-h-[340px] flex-col shadow-elevated lg:h-[clamp(360px,46vh,520px)]"
-                    : "surface-card lg:h-full",
+                    ? "h-full lg:h-[clamp(300px,46dvh,520px)] lg:rounded-xl lg:bg-card lg:p-2 lg:shadow-lg"
+                    : "h-[clamp(225px,calc(100dvh-25rem),440px)] min-[600px]:h-full min-[600px]:min-h-[clamp(270px,68dvh,780px)]",
                 )}
               >
-                {/* Guess header (guessing only) */}
-                <div
-                  className={cn(
-                    "flex items-center justify-between gap-2 px-3.5 pt-3",
-                    inResults && "hidden",
-                  )}
-                >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                    <MapPin className="size-3.5 text-toronto-red" />
-                    Your guess
-                  </span>
-                  <span
-                    className={cn(
-                      "text-xs font-medium transition-colors",
-                      guessLocation ? "text-success" : "text-muted-foreground",
-                    )}
-                  >
-                    {guessLocation ? "Pin placed" : "Tap the map"}
-                  </span>
-                </div>
-
-                {/* Map canvas (shared instance) */}
-                <div
-                  className={cn(
-                    "p-2.5",
-                    isPlaying
-                      ? "min-h-[240px] flex-1"
-                      : "h-[320px] sm:h-[380px] lg:h-full lg:min-h-[460px]",
-                  )}
-                >
+                <div className="min-h-0 flex-1 [&>div]:h-full [&>div]:min-h-0 [&>div]:rounded-lg">
                   <GameMap
                     onMapClick={handleMapClick}
                     guessLocation={mapGuessLocation}
@@ -618,20 +568,20 @@ export default function Game() {
                 </div>
 
                 {/* Submit (guessing only) */}
-                <div className={cn("px-2.5 pb-2.5", inResults && "hidden")}>
+                <div className={cn("shrink-0", inResults && "hidden")}>
                   <Button
                     data-testid="submit-guess"
                     onClick={() => void handleSubmitGuess()}
                     disabled={!guessLocation || gameState === "submitting"}
                     size="lg"
-                    className="w-full rounded-xl shadow-glow"
+                    className="w-full px-3 disabled:bg-secondary disabled:text-secondary-foreground disabled:opacity-100"
                   >
                     <Crosshair className="size-4" />
                     {gameState === "submitting"
                       ? "Submitting…"
                       : guessLocation
                         ? "Submit guess"
-                        : "Place a pin to guess"}
+                        : "Place a pin on the map"}
                   </Button>
                 </div>
               </div>
@@ -674,24 +624,24 @@ export default function Game() {
               <EmptyState
                 icon={CalendarCheck}
                 title="You have already played today's challenge"
-                description="The daily gives everyone the same five locations, so it is one attempt each. A new one is dealt at midnight in Toronto."
+                description="Everyone gets one attempt at the same five locations. Come back at midnight Toronto time for a new challenge."
                 action={
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <Button asChild size="lg" className="rounded-xl">
-                      <Link href="/game">
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <Button asChild size="lg" className="px-4">
+                      <a href="/game">
                         <Play className="size-4" />
-                        Play a classic round
-                      </Link>
+                        Play classic
+                      </a>
                     </Button>
                     <Button
                       asChild
                       size="lg"
                       variant="outline"
-                      className="rounded-xl"
+                      className="px-4"
                     >
                       <Link href="/leaderboard?board=challenge">
                         <Trophy className="size-4" />
-                        Today&rsquo;s daily board
+                        Daily leaderboard
                       </Link>
                     </Button>
                   </div>
@@ -702,116 +652,108 @@ export default function Game() {
 
           {gameState === "summary" && (
             <div className="mx-auto max-w-3xl">
-              {/* Hero */}
-              <div className="surface-card relative animate-fade-up overflow-hidden rounded-3xl px-6 py-10 text-center sm:px-10">
-                <div
-                  className="absolute inset-0 -z-10 bg-grid-fade"
-                  aria-hidden="true"
-                />
-                <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-                  {mode === "challenge" ? (
-                    <Swords className="size-3.5" />
-                  ) : (
-                    <Flag className="size-3.5" />
-                  )}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold wrap-anywhere text-primary">
+                  <Flag aria-hidden="true" className="size-4 shrink-0" />
                   {mode === "daily" && challengeDate
                     ? `Daily challenge · ${challengeDate}`
                     : mode === "challenge" && challengeCode
                       ? `Challenge · ${challengeCode}`
                       : "Game complete"}
-                </span>
-                <p className="mt-6 text-sm text-muted-foreground">
-                  Final score
                 </p>
-                <p className="mt-1 flex items-baseline justify-center gap-2">
-                  <span className="text-6xl font-bold tracking-tight tabular sm:text-7xl">
-                    <CountUp value={totalScore} />
+                <StreakBadge streak={streak} showBest />
+              </div>
+              <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+                <h1 className="flex flex-col gap-1">
+                  <span className="text-sm font-medium text-muted-foreground">
+                    Final score
                   </span>
-                  <span className="text-xl font-medium text-muted-foreground">
-                    / {maxTotal.toLocaleString("en-US")}
+                  <span className="text-5xl font-bold tracking-tight tabular sm:text-7xl">
+                    {totalScore.toLocaleString("en-US")}
+                    <span className="ml-2 text-xl font-medium text-muted-foreground sm:text-2xl">
+                      / {maxTotal.toLocaleString("en-US")}
+                    </span>
+                  </span>
+                </h1>
+                <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground sm:flex-col sm:pb-1 sm:text-right">
+                  <span>
+                    Best round{" "}
+                    <strong className="font-semibold text-foreground tabular">
+                      {bestRound.toLocaleString("en-US")} pts
+                    </strong>
+                  </span>
+                  <span>
+                    Playing as{" "}
+                    <strong className="font-semibold text-foreground">
+                      {savedUsername}
+                    </strong>
                   </span>
                 </p>
-                <p className="mt-4 text-sm text-muted-foreground">
-                  Best round{" "}
-                  <span className="font-semibold text-foreground tabular">
-                    {bestRound.toLocaleString("en-US")}
-                  </span>{" "}
-                  · Leaderboard name{" "}
-                  <span className="font-semibold text-foreground">
-                    {savedUsername}
-                  </span>
-                </p>
-                <div className="mt-5 flex justify-center">
-                  <StreakBadge streak={streak} showBest />
-                </div>
               </div>
 
-              {/* ORDER IS THE POINT HERE.
-                  Measured on production, on a real finished game: the leaderboard
-                  name field sat 1.19 screens down on a 390px phone and 1.12 on
-                  desktop, with Play again below it. Nothing a player could DO was
-                  above the fold. 1403 of 1504 finished games are still called
-                  "Guest NNNN", no challenge link has ever been created, and the
-                  only account is a test one. So the cheap, high-value actions come
-                  first now, and the two blocks that are informational (the round
-                  breakdown) or ask for a commitment (the account) come after. */}
-              {/* Save username. Guests only: a signed-in player's leaderboard
-                  name is their account name, filed automatically above. */}
+              {/* Keep the guest name and replay actions above the breakdown. */}
               {!hasAccount && (
-                <div className="surface-card mt-5 animate-fade-up rounded-2xl p-6 delay-150 sm:p-7">
-                  <div className="flex items-center gap-2">
-                    <Save className="size-4 text-primary" />
-                    <h3 className="text-sm font-semibold">
-                      Save your name to the leaderboard
-                    </h3>
-                  </div>
-                  <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <form
+                  className="mt-6 border-t border-border pt-5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!isSavingScore && usernameInput) void handleSaveScore();
+                  }}
+                >
+                  <label htmlFor="leaderboard-name" className="text-sm font-semibold">
+                    Leaderboard name
+                  </label>
+                  <div className="mt-2 flex items-center gap-2">
                     <Input
+                      id="leaderboard-name"
                       value={usernameInput}
-                      onChange={(event) =>
-                        handleUsernameChange(event.target.value)
-                      }
+                      onChange={(event) => handleUsernameChange(event.target.value)}
                       placeholder={savedUsername}
                       maxLength={10}
-                      aria-label="Leaderboard name"
-                      className="sm:flex-1"
+                      aria-describedby="name-hint"
+                      className="min-w-0 flex-1"
                     />
                     <Button
-                      type="button"
-                      onClick={() => void handleSaveScore()}
-                      disabled={isSavingScore}
-                      className="sm:min-w-[140px]"
+                      type="submit"
+                      variant="secondary"
+                      disabled={isSavingScore || !usernameInput}
+                      className="shrink-0 sm:min-w-32"
                     >
                       {isSavingScore ? "Saving…" : "Save name"}
                     </Button>
                   </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Letters and numbers only, up to 10 characters.
+                  <p id="name-hint" className="mt-2 text-xs text-muted-foreground">
+                    Up to 10 letters or numbers.
                   </p>
                   {saveMessage && (
-                    <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-success">
-                      <Check className="size-4" />
+                    <p role="status" className="mt-2 flex items-center gap-1.5 text-sm text-success">
+                      <Check aria-hidden="true" className="size-4" />
                       {saveMessage}
                     </p>
                   )}
                   {saveErrorMessage && (
-                    <p className="mt-2 text-sm font-medium text-destructive">
+                    <p role="alert" className="mt-2 text-sm text-destructive">
                       {saveErrorMessage}
                     </p>
                   )}
-                </div>
+                </form>
               )}
 
-              {/* Actions */}
-              <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-                <Button
-                  onClick={() => void startGame()}
-                  size="xl"
-                  className="rounded-2xl shadow-glow"
-                >
-                  <RotateCcw className="size-5" />
-                  Play again
-                </Button>
+              <div className="mt-6 grid grid-cols-2 items-start gap-2 md:grid-cols-4">
+                {mode === "daily" ? (
+                  <Button asChild className="h-11 px-2">
+                    {/* A full navigation resets this page's daily game state. */}
+                    <a href="/game">
+                      <Play aria-hidden="true" />
+                      Play classic
+                    </a>
+                  </Button>
+                ) : (
+                  <Button onClick={() => void startGame()} className="h-11 px-2">
+                    <RotateCcw aria-hidden="true" />
+                    Play again
+                  </Button>
+                )}
                 <ShareResults
                   totalScore={totalScore}
                   maxScore={maxTotal}
@@ -827,58 +769,41 @@ export default function Game() {
                     maxScore={maxTotal}
                   />
                 )}
-                <Button
-                  asChild
-                  size="xl"
-                  variant="outline"
-                  className="rounded-2xl"
-                >
-                  <Link href="/leaderboard">
-                    <Trophy className="size-5" />
-                    View leaderboard
+                <Button asChild variant="outline" className="h-11 px-2">
+                  <Link href={mode === "daily" ? "/leaderboard?board=challenge" : "/leaderboard"}>
+                    <Trophy aria-hidden="true" className="hidden min-[400px]:block" />
+                    Leaderboard
                   </Link>
                 </Button>
               </div>
-              {/* Round breakdown */}
-              <div className="surface-card mt-5 animate-fade-up rounded-2xl p-6 delay-75 sm:p-7">
-                <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+
+              <div className="mt-8 border-t border-border pt-6">
+                <h2 className="text-xl font-semibold tracking-tight">
                   Round breakdown
-                </h3>
-                <ul className="mt-4 space-y-3">
-                  {scores.map((round) => {
-                    const pct = Math.max(
-                      0,
-                      Math.min(100, (round.score / MAX_ROUND_SCORE) * 100),
-                    );
-                    return (
-                      <li
-                        key={round.roundNumber}
-                        className="flex items-center gap-4"
-                      >
-                        <span className="w-16 shrink-0 text-sm font-medium text-muted-foreground">
-                          Round {round.roundNumber}
-                        </span>
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={cn(
-                              "h-full rounded-full transition-[width] duration-700 ease-spring",
-                              tierBarColor(round.score),
-                            )}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="w-28 shrink-0 text-right text-sm">
-                          <span className="font-bold tabular">
-                            {round.score.toLocaleString("en-US")}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
-                            {formatDistance(round.distance)}
-                          </span>
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                </h2>
+                <ol className="mt-3 divide-y divide-border">
+                  {scores.map((round) => (
+                    <li
+                      key={round.roundNumber}
+                      className="grid grid-cols-[auto_1fr_4.75rem_3rem] items-center gap-3 py-3 text-sm tabular sm:gap-5"
+                    >
+                      <span>Round {round.roundNumber}</span>
+                      <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-xs bg-border">
+                        <div
+                          className="h-full bg-foreground"
+                          style={{ width: `${(round.score / MAX_ROUND_SCORE) * 100}%` }}
+                        />
+                      </div>
+                      <span className="text-right text-muted-foreground">
+                        {formatDistance(round.distance)}
+                      </span>
+                      <span className="text-right font-semibold">
+                        {round.score.toLocaleString("en-US")}
+                        <span className="sr-only"> points</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
               </div>
 
               {/* Offer to keep the streak beyond this browser */}

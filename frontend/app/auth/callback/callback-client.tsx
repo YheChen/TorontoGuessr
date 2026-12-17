@@ -39,82 +39,74 @@ function scrubUrl() {
   window.history.replaceState(null, "", window.location.pathname);
 }
 
+type CallbackOutcome = { stage: Exclude<Stage, "working">; message?: string };
+
+const INVALID_LINK = "That sign-in link could not be used. Request a new one.";
+
+async function completeSignIn(): Promise<CallbackOutcome> {
+  if (!isSupabaseConfigured) {
+    return {
+      stage: "failed",
+      message: "Accounts are not available right now.",
+    };
+  }
+
+  const result = readAuthCallback(window.location.search, window.location.hash);
+  if (result.kind === "error") {
+    return { stage: "failed", message: result.message };
+  }
+
+  if (result.kind === "code") {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      return {
+        stage: "failed",
+        message: "Accounts are not available right now.",
+      };
+    }
+    const { error } = await supabase.auth.exchangeCodeForSession(result.code);
+    return error
+      ? { stage: "failed", message: INVALID_LINK }
+      : { stage: "done" };
+  }
+
+  // An implicit sign-in may still be consuming the tokens in the URL.
+  const attempts = result.kind === "tokens" ? 12 : 1;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (await getSession()) return { stage: "done" };
+    if (attempt + 1 < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  return result.kind === "tokens"
+    ? { stage: "failed", message: INVALID_LINK }
+    : { stage: "nothing" };
+}
+
 export function AuthCallbackClient() {
   const router = useRouter();
-  const [stage, setStage] = useState<Stage>("working");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  // A link is single use. Running this twice (Strict Mode, a re-render) would
-  // exchange an already-spent code and report a spurious failure.
-  const handledRef = useRef(false);
+  const [{ stage, message }, setOutcome] = useState<{
+    stage: Stage;
+    message?: string;
+  }>({ stage: "working" });
+  const request = useRef<Promise<CallbackOutcome> | null>(null);
 
   useEffect(() => {
-    if (handledRef.current) return;
-    handledRef.current = true;
-
-    let cancelled = false;
-
-    const finish = (next: Stage, message?: string) => {
-      if (cancelled) return;
-      setErrorMessage(message ?? null);
-      setStage(next);
+    // Strict Mode runs setup twice. Both subscriptions share the same exchange
+    // so a single-use link is spent once and the active one gets the result.
+    let active = true;
+    request.current ??= completeSignIn().catch((): CallbackOutcome => ({
+      stage: "failed",
+      message:
+        "Couldn’t complete sign-in. Check your connection and try again.",
+    }));
+    void request.current.then((result) => {
+      if (!active) return;
       scrubUrl();
-    };
-
-    void (async () => {
-      if (!isSupabaseConfigured) {
-        finish("failed", "Accounts are not available right now.");
-        return;
-      }
-
-      const result = readAuthCallback(
-        window.location.search,
-        window.location.hash
-      );
-
-      if (result.kind === "error") {
-        finish("failed", result.message);
-        return;
-      }
-
-      if (result.kind === "code") {
-        const supabase = getSupabaseClient();
-        if (!supabase) {
-          finish("failed", "Accounts are not available right now.");
-          return;
-        }
-        const { error } = await supabase.auth.exchangeCodeForSession(result.code);
-        finish(
-          error ? "failed" : "done",
-          error ? "That sign-in link could not be used. Request a new one." : undefined
-        );
-        return;
-      }
-
-      // Both the token and empty cases resolve the same way: ask whether a
-      // session exists. For tokens the client is mid-flight reading the hash, so
-      // allow a few attempts before calling it a failure.
-      const attempts = result.kind === "tokens" ? 12 : 1;
-      for (let attempt = 0; attempt < attempts; attempt += 1) {
-        const session = await getSession();
-        if (cancelled) return;
-        if (session) {
-          finish("done");
-          return;
-        }
-        if (attempt < attempts - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 250));
-        }
-      }
-
-      if (result.kind === "tokens") {
-        finish("failed", "That sign-in link could not be used. Request a new one.");
-      } else {
-        finish("nothing");
-      }
-    })();
-
+      setOutcome(result);
+    });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, []);
 
@@ -125,27 +117,27 @@ export function AuthCallbackClient() {
   }, [stage, router]);
 
   return (
-    <section className="container py-8 sm:py-10">
+    <section className="container max-w-5xl py-10 sm:py-14">
       <div className="mx-auto max-w-xl">
         {stage === "working" && (
           <LoadingScreen
             title="Signing you in…"
-            description="Confirming your link with Toronto Guessr."
+            description="Checking your TorontoGuessr link."
           />
         )}
 
         {stage === "done" && (
-          <div className="surface-card flex flex-col items-center gap-4 rounded-2xl px-8 py-12 text-center">
-            <span className="grid size-12 place-items-center rounded-full bg-success/12 text-success ring-1 ring-inset ring-success/25">
-              <CheckCircle2 className="size-6" />
-            </span>
-            <div className="space-y-1">
-              <p className="text-lg font-semibold">You are signed in</p>
+          <div className="flex flex-col items-center gap-4 py-12 text-center">
+            <CheckCircle2 aria-hidden="true" className="size-8 text-success" />
+            <div role="status" className="space-y-2">
+              <h1 className="text-2xl font-bold tracking-tight">
+                You’re signed in
+              </h1>
               <p className="text-sm text-muted-foreground">
-                Your streak and leaderboard name travel with your account now.
+                Taking you back to the home page…
               </p>
             </div>
-            <Button asChild className="mt-1 rounded-xl">
+            <Button asChild className="mt-1">
               <Link href="/">Continue</Link>
             </Button>
           </div>
@@ -154,21 +146,18 @@ export function AuthCallbackClient() {
         {stage === "nothing" && (
           <ErrorCard
             title="Nothing to confirm"
-            message="This page handles sign-in links. Open the link from your email, or just keep playing: an account is optional."
+            message="Open the sign-in link from your email, or keep playing as a guest."
           />
         )}
 
         {stage === "failed" && (
-          <ErrorCard
-            title="That link did not work"
-            message={errorMessage ?? undefined}
-          />
+          <ErrorCard title="That link did not work" message={message} />
         )}
 
         {stage !== "done" && (
           <div className="mt-5 flex justify-center">
-            <Button asChild variant="outline" className="rounded-xl">
-              <Link href="/">Back to the game</Link>
+            <Button asChild variant="outline">
+              <Link href="/">Back home</Link>
             </Button>
           </div>
         )}

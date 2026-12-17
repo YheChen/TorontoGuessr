@@ -2,6 +2,8 @@ import type React from "react";
 import { PlayPausedScreen } from "@/components/site/play-paused";
 import { PLAY_PAUSED } from "@/lib/play-status";
 
+export const metadata = { title: "Play" };
+
 /**
  * While play is paused the game never mounts, whichever way a visitor arrives:
  * Play, the daily, a challenge link or a bookmark. So Google Maps and Street

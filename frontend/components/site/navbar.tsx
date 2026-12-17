@@ -1,155 +1,123 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, Trophy, Info, Play, BarChart3, Users } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "@/components/site/brand-mark";
 import { AccountMenu } from "@/components/site/account-menu";
-import { PlayButton } from "@/components/site/play-button";
+import { ThemeToggle } from "@/components/theme-toggle";
 
-const NAV_LINKS = [
-  { href: "/lobby", label: "Multiplayer", icon: Users },
-  { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
-  { href: "/stats", label: "Stats", icon: BarChart3 },
-  { href: "/about", label: "About", icon: Info },
-] as const;
+const links = [
+  { href: "/", label: "Home" },
+  { href: "/lobby", label: "Multiplayer" },
+  { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/stats", label: "Stats" },
+  { href: "/about", label: "About" },
+];
 
 export function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const header = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    if (!open) return;
+    function closeOutside(event: Event) {
+      if (
+        event.target instanceof Node &&
+        !header.current?.contains(event.target)
+      ) {
+        setOpen(false);
+      }
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const close = () => setOpen(false);
+    desktop.addEventListener("change", close);
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      desktop.removeEventListener("change", close);
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [open]);
 
-  // Close the mobile menu whenever the route changes.
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+  const navigation = links.map(({ href, label }) => {
+    const active =
+      pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        onClick={() => setOpen(false)}
+        className={cn(
+          "flex items-center py-3 text-sm font-semibold transition-colors hover:text-primary lg:border-b-2 lg:pt-3.5",
+          active ? "border-primary text-primary" : "border-transparent",
+        )}
+      >
+        {label}
+      </Link>
+    );
+  });
 
   return (
-    <header
-      className={cn(
-        "sticky top-0 z-50 w-full transition-shadow duration-300",
-        scrolled
-          ? "glass-strong shadow-soft"
-          : "border-b border-transparent bg-background/40 backdrop-blur-xs",
-      )}
-    >
-      <div className="container flex h-16 items-center justify-between gap-4">
+    <header ref={header} className="sticky top-0 z-50 border-b bg-background">
+      <div className="container flex h-[63px] items-center justify-between gap-2">
         <Link
           href="/"
-          className="group flex items-center rounded-lg outline-hidden"
           aria-label="TorontoGuessr home"
+          onClick={() => setOpen(false)}
+          className="flex"
         >
-          <BrandMark
-            withWordmark
-            size={34}
-            wordmarkClassName="text-lg sm:text-xl transition-colors group-hover:text-foreground"
-          />
+          <BrandMark className="text-xl sm:text-[1.4rem]" />
         </Link>
-
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => {
-            const active = isActive(link.href);
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={cn(
-                  // px-2.5 through the md band, px-4 from lg. At exactly 768px,
-                  // where these links first appear, the logo, the links and the
-                  // right-hand group needed 749px of a 728px content box, so
-                  // justify-between had no free space and the Play button spilled
-                  // 21px past the container and was visibly clipped by the
-                  // viewport edge. Trimming 12px from each of the four links
-                  // recovers 48px, which clears it with room rather than exactly.
-                  "relative rounded-full px-2.5 py-2 text-sm font-medium transition-colors lg:px-4",
-                  active
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {active && (
-                  <span className="absolute inset-0 rounded-full bg-accent" />
-                )}
-                <span className="relative">{link.label}</span>
-              </Link>
-            );
-          })}
+        <nav aria-label="Main" className="hidden h-full gap-7 lg:flex xl:gap-9">
+          {navigation}
         </nav>
-
-        <div className="flex items-center gap-2">
-          {/* Renders nothing until the stored session has been read, so an
-              already-signed-in player never sees "Sign in" flash first. */}
+        <div className="flex items-center gap-1 sm:gap-3">
+          <ThemeToggle className="hidden lg:inline-flex" />
           <AccountMenu />
-
-          <PlayButton
-            href="/game"
-            size="sm"
-            className="hidden rounded-full px-5 shadow-glow sm:inline-flex"
-          >
-            <Play className="size-4" />
-            Play
-          </PlayButton>
-
-          {/* Mobile menu trigger */}
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
-            className="rounded-full md:hidden"
+            ref={trigger}
+            className="lg:hidden"
             aria-label={open ? "Close menu" : "Open menu"}
+            aria-controls="mobile-navigation"
             aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => setOpen(!open)}
           >
-            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+            {open ? <X /> : <Menu />}
           </Button>
         </div>
       </div>
-
-      {/* Mobile panel */}
-      {open && (
-        <div className="md:hidden">
-          <div className="container animate-fade-in pb-4">
-            <nav className="glass-strong flex flex-col gap-1 rounded-2xl p-2 shadow-elevated">
-              {NAV_LINKS.map((link) => {
-                const active = isActive(link.href);
-                const Icon = link.icon;
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className={cn(
-                      "flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                    )}
-                  >
-                    <Icon className="size-4" />
-                    {link.label}
-                  </Link>
-                );
-              })}
-              <PlayButton href="/game" className="mt-1 w-full rounded-xl">
-                <Play className="size-4" />
-                Play now
-              </PlayButton>
-            </nav>
+      <nav
+        id="mobile-navigation"
+        aria-label="Mobile"
+        hidden={!open}
+        className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-y bg-background shadow-elevated lg:hidden"
+      >
+        <div className="container divide-y py-2">
+          {navigation}
+          <div className="flex items-center justify-between py-2 text-sm font-semibold">
+            Colour theme
+            <ThemeToggle />
           </div>
         </div>
-      )}
+      </nav>
     </header>
   );
 }

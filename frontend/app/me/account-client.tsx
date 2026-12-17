@@ -1,14 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  CalendarDays,
-  Flame,
-  Gamepad2,
-  Info,
-  Trophy,
-  UserIcon,
-} from "lucide-react";
+import { CalendarDays, Info, UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PlayButton } from "@/components/site/play-button";
 import { StatCard } from "@/components/site/stat-card";
@@ -106,13 +99,13 @@ export function AccountClient() {
 
   if (!isAuthConfigured) {
     return (
-      <section className="container py-10 sm:py-14">
+      <section className="container max-w-5xl py-10 sm:py-14">
         <EmptyState
           icon={UserIcon}
-          title="Accounts are not enabled"
-          description="This deployment is not wired for accounts, so there is nothing to show here."
+          title="Accounts unavailable"
+          description="You can still play as a guest."
           action={
-            <PlayButton href="/game" className="rounded-xl">
+            <PlayButton href="/game">
               Play a game
             </PlayButton>
           }
@@ -123,13 +116,13 @@ export function AccountClient() {
 
   if (checked && !signedIn) {
     return (
-      <section className="container py-10 sm:py-14">
+      <section className="container max-w-5xl py-10 sm:py-14">
         <EmptyState
           icon={UserIcon}
           title="You are not signed in"
-          description="Finish a game and save your progress, or use Sign in on the navbar if you already have an account."
+          description="Sign in above to see your history, or finish a game and save your progress."
           action={
-            <PlayButton href="/game" className="rounded-xl">
+            <PlayButton href="/game">
               Play a game
             </PlayButton>
           }
@@ -144,18 +137,13 @@ export function AccountClient() {
   );
 
   return (
-    <section className="container py-10 sm:py-14">
+    <section className="container max-w-5xl py-10 sm:py-14">
       <div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/60 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-          <UserIcon className="size-3.5" />
-          Account
-        </span>
-        <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
+        <h1 className="font-display wrap-anywhere text-4xl font-bold tracking-tight sm:text-5xl">
           {profile?.displayName ?? "Your account"}
         </h1>
         <p className="mt-3 max-w-xl text-pretty text-muted-foreground">
-          Your streak and the games filed under this account. Days are counted on
-          Toronto&rsquo;s calendar, the same boundary the stats page uses.
+          Your game history and streaks use Toronto time.
         </p>
       </div>
 
@@ -177,80 +165,77 @@ export function AccountClient() {
 
         {!isLoading && !errorMessage && (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <dl className="grid divide-y border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-5">
               <StatCard
-                icon={Flame}
                 label="Current streak"
                 value={profile?.currentStreak ?? 0}
                 suffix={profile?.currentStreak === 1 ? " day" : " days"}
               />
               <StatCard
-                icon={Trophy}
                 label="Best streak"
                 value={profile?.bestStreak ?? 0}
                 suffix={profile?.bestStreak === 1 ? " day" : " days"}
               />
               <StatCard
-                icon={Gamepad2}
-                label="Best game here"
-                value={bestGame?.totalScore ?? 0}
+                label="Best score on this page"
+                value={bestGame?.totalScore ?? null}
               />
-            </div>
+            </dl>
 
             {/* Says it plainly rather than looking like it lost a game. Signing
                 in is offered on the summary screen, so the account does not
                 exist while the game that led to it is being filed. */}
             <p className="mt-4 inline-flex items-start gap-2 text-xs text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0" />
-              Games played before you made this account are not listed, including
-              the one you signed up on. Your streak still counts them if it was
-              saved in this browser.
+              Only games finished while signed in appear here. Earlier games saved
+              in this browser can still count toward your streak.
             </p>
 
-            <h2 className="mt-10 text-lg font-semibold">Finished games</h2>
+            <h2 className="mt-10 text-xl font-semibold tracking-tight">Finished games</h2>
 
             {entries.length === 0 ? (
               <EmptyState
                 className="mt-4"
                 icon={CalendarDays}
-                title="No games filed yet"
+                title="No games yet"
                 description="Finish a game while signed in and it will appear here."
                 action={
-                  <PlayButton href="/game" className="rounded-xl">
+                  <PlayButton href="/game">
                     Play a game
                   </PlayButton>
                 }
               />
             ) : (
               <>
-                <div className="surface-card mt-4 overflow-x-auto rounded-2xl">
-                  <table className="w-full min-w-md text-sm">
+                <div className="surface-card mt-4 overflow-hidden rounded-lg">
+                  <table className="w-full text-sm tabular">
+                    <caption className="sr-only">Finished games in Toronto time</caption>
                     <thead>
-                      <tr className="border-b border-border/70 text-left text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        <th className="px-5 py-3">Date</th>
-                        <th className="px-5 py-3">Mode</th>
-                        <th className="px-5 py-3 text-right">Rounds</th>
-                        <th className="px-5 py-3 text-right">Score</th>
+                      <tr className="border-b bg-muted/60 text-left text-xs text-muted-foreground">
+                        <th scope="col" className="px-2 py-3 font-medium sm:px-5">Date</th>
+                        <th scope="col" className="px-2 py-3 font-medium sm:px-5">Mode</th>
+                        <th scope="col" className="px-2 py-3 font-medium sm:px-5 text-right">Rounds</th>
+                        <th scope="col" className="px-2 py-3 font-medium sm:px-5 text-right">Score</th>
                       </tr>
                     </thead>
                     <tbody>
                       {entries.map((entry) => (
                         <tr
                           key={entry.sessionId}
-                          className="border-b border-border/40 last:border-0"
+                          className="border-b last:border-0"
                         >
-                          <td className="px-5 py-3 font-medium">
+                          <td className="px-2 py-3 sm:px-5 font-medium">
                             {completedLabel(entry.completedAt)}
                           </td>
-                          <td className="px-5 py-3 text-muted-foreground">
+                          <td className="px-2 py-3 sm:px-5 text-muted-foreground">
                             {modeLabel(entry.mode)}
                           </td>
-                          <td className="px-5 py-3 text-right text-muted-foreground">
+                          <td className="px-2 py-3 sm:px-5 text-right text-muted-foreground">
                             {entry.roundsPlayed}
                           </td>
                           <td
                             className={cn(
-                              "px-5 py-3 text-right font-semibold tabular-nums",
+                              "px-2 py-3 sm:px-5 text-right font-semibold tabular-nums",
                               entry.sessionId === bestGame?.sessionId &&
                                 "text-success"
                             )}
@@ -268,7 +253,6 @@ export function AccountClient() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-xl"
                       disabled={page === 1}
                       onClick={() => setPage((current) => Math.max(1, current - 1))}
                     >
@@ -278,7 +262,6 @@ export function AccountClient() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-xl"
                       disabled={!hasNextPage}
                       onClick={() => setPage((current) => current + 1)}
                     >

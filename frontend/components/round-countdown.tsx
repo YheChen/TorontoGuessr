@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface RoundCountdownProps {
@@ -14,9 +13,6 @@ interface RoundCountdownProps {
   /** Called exactly once when the clock reaches zero. */
   onExpire: () => void;
 }
-
-const chip =
-  "pointer-events-auto inline-flex items-center gap-2 rounded-full bg-background/75 px-3.5 py-2 text-sm font-semibold text-foreground shadow-elevated ring-1 ring-border/70 backdrop-blur-md";
 
 function formatTime(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -85,46 +81,43 @@ export function RoundCountdown({
   return (
     <span
       className={cn(
-        chip,
-        "tabular",
-        lowTime && "text-toronto-red ring-toronto-red/40",
+        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-card px-2.5 text-lg font-bold text-card-foreground tabular shadow-sm lg:h-12 lg:px-3 lg:text-xl",
+        lowTime && "bg-destructive text-destructive-foreground",
       )}
     >
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </span>
-      <span className="relative inline-grid place-items-center">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          className="-rotate-90"
-          aria-hidden="true"
-        >
-          <circle
-            cx="12"
-            cy="12"
-            r={radius}
-            fill="none"
-            stroke="currentColor"
-            strokeOpacity={0.18}
-            strokeWidth="2.5"
-          />
-          <circle
-            cx="12"
-            cy="12"
-            r={radius}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference * (1 - pct)}
-            className="transition-[stroke-dashoffset] duration-1000 ease-linear"
-          />
-        </svg>
-        <Clock className="absolute size-3" />
-      </span>
+      <span className="sr-only">Time remaining </span>
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        className="size-5 -rotate-90 lg:size-6"
+        aria-hidden="true"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity={0.18}
+          strokeWidth="2.5"
+        />
+        <circle
+          cx="12"
+          cy="12"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - pct)}
+          className="transition-[stroke-dashoffset] duration-1000 ease-linear"
+        />
+      </svg>
       {formatTime(timeRemaining)}
     </span>
   );

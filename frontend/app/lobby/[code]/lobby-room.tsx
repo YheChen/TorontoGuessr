@@ -6,8 +6,6 @@ import {
   Check,
   Copy,
   Crosshair,
-  Flag,
-  MapPin,
   Play,
   RotateCcw,
   Trophy,
@@ -19,7 +17,6 @@ import { GameMap, type GuessPin } from "@/components/game-map";
 import GamePanorama from "@/components/gamepanorama";
 import { LobbyScoreboard } from "@/components/lobby-scoreboard";
 import { LoadingScreen, ErrorCard } from "@/components/site/states";
-import { CountUp } from "@/components/site/count-up";
 import { cn } from "@/lib/utils";
 import {
   advanceLobby,
@@ -71,19 +68,23 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
   const [tokenChecked, setTokenChecked] = useState(false);
   const [state, setState] = useState<LobbyState | null>(null);
   const [fetchedAt, setFetchedAt] = useState(0);
-  const [guessLocation, setGuessLocation] = useState<GuessLocation | null>(null);
+  const [guessLocation, setGuessLocation] = useState<GuessLocation | null>(
+    null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [isJoining, setIsJoining] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [tick, setTick] = useState(0);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
+  const [now, setNow] = useState(0);
   // True while the push socket is live; polling backs off to a safety net.
   const [pushConnected, setPushConnected] = useState(false);
   // Tracks which round the local pin belongs to, so it clears on a new round.
   const pinRoundRef = useRef<number | null>(null);
-  const [isRematching, setIsRematching] = useState(false);
   // True once this player has been handed the host role mid-lobby. The controls
   // appearing is the real signal, but a Start button materialising with no
   // explanation reads as a glitch, so it gets a sentence.
@@ -115,8 +116,7 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
 
   // Poll for shared state. The backend settles the lobby on every read, so
   // polling is also what drives round progression forward. A finished lobby is
-  // terminal: stop polling so viewers do not hammer the API forever, and so the
-  // final score animation is not restarted by a re-render every two seconds.
+  // terminal: stop polling so viewers do not hammer the API forever.
   // While push is connected this drops to a slow safety net.
   const lobbyFinished = state?.status === "finished";
   useEffect(() => {
@@ -163,15 +163,7 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
   /**
    * While the lobby is finished, watch for the host starting another game.
    *
-   * A separate effect from the gameplay poll above, and not simply a matter of
-   * letting that one keep running, for two reasons the original comment on it
-   * names: a finished lobby should not hammer the API, and re-rendering the final
-   * screen every couple of seconds restarts the winner's score animation.
-   *
-   * Both are handled by committing state ONLY once the lobby is no longer
-   * finished. Nothing else on that screen can change, so a poll that comes back
-   * still-finished is dropped and the screen never re-renders. That is also why
-   * this does not reuse `load`, which commits unconditionally.
+   * Only commit a new snapshot once the game is running again.
    */
   useEffect(() => {
     if (!tokenChecked || !lobbyFinished) return;
@@ -223,9 +215,16 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
 
   // Local 1s tick so the countdown moves between polls.
   useEffect(() => {
-    const timer = window.setInterval(() => setTick((value) => value + 1), 1000);
+    if (state?.status !== "in_progress") return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [state?.status]);
+
+  useEffect(() => {
+    if (copyStatus !== "copied") return;
+    const timer = window.setTimeout(() => setCopyStatus("idle"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
 
   // A new round clears the previous pin.
   useEffect(() => {
@@ -237,14 +236,15 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
   }, [state]);
 
   const handleJoin = async () => {
+    if (isJoining) return;
     setIsJoining(true);
-    setErrorMessage(null);
+    setJoinError(null);
     try {
       const joined = await joinLobby(joinCode, displayName);
       writeLobbyToken(joinCode, joined.playerToken);
       setPlayerToken(joined.playerToken);
     } catch (error) {
-      setErrorMessage(
+      setJoinError(
         error instanceof Error ? error.message : "Could not join that lobby.",
       );
     } finally {
@@ -256,15 +256,17 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
     action: () => Promise<LobbyState>,
     failureMessage: string,
   ) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     setActionMessage(null);
     try {
       const next = await action();
       setState(next);
       setFetchedAt(Date.now());
     } catch (error) {
-      setActionMessage(
-        error instanceof Error ? error.message : failureMessage,
-      );
+      setActionMessage(error instanceof Error ? error.message : failureMessage);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -277,7 +279,6 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
 
   const handleRematch = async () => {
     if (!playerToken) return;
-    setIsRematching(true);
     // Cleared so a stale "watch ended" note cannot sit under a game that is now
     // running, in case the host presses this after the watch window lapsed.
     setRematchWatchEnded(false);
@@ -285,7 +286,6 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
       () => rematchLobby(joinCode, playerToken),
       "Could not start another game.",
     );
-    setIsRematching(false);
   };
 
   const handleAdvance = () =>
@@ -297,12 +297,10 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
 
   const handleSubmit = async () => {
     if (!playerToken) return;
-    setIsSubmitting(true);
     await runAction(
       () => submitLobbyGuess(joinCode, playerToken, guessLocation),
       "Could not submit your guess.",
     );
-    setIsSubmitting(false);
   };
 
   const handleCopy = async () => {
@@ -310,10 +308,9 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
       await navigator.clipboard.writeText(
         `${window.location.origin}/lobby/${joinCode}`,
       );
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      setCopyStatus("copied");
     } catch {
-      // Clipboard blocked; the code is on screen to read out instead.
+      setCopyStatus("failed");
     }
   };
 
@@ -359,9 +356,10 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
           <ErrorCard
             title="Lobby unavailable"
             message={errorMessage ?? "That lobby could not be loaded."}
+            onRetry={() => void load(playerToken)}
           />
           <div className="mt-4 flex justify-center">
-            <Button asChild variant="outline" className="rounded-xl">
+            <Button asChild variant="outline">
               <Link href="/lobby">Back to multiplayer</Link>
             </Button>
           </div>
@@ -375,73 +373,86 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
     const full = state.players.length >= 8;
     const started = state.status !== "waiting";
     return (
-      <section className="container py-10 sm:py-14">
-        <div className="mx-auto max-w-md">
-          <div className="surface-card rounded-2xl p-6 text-center sm:p-7">
-            <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              <Users className="size-3.5" />
-              Lobby {joinCode}
-            </span>
-            <h1 className="mt-5 text-2xl font-bold tracking-tight">
-              {started
-                ? "This game has already started"
-                : full
-                  ? "This lobby is full"
-                  : "Join this lobby"}
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {started || full
-                ? "Ask for a new lobby code, or start your own game."
-                : `${state.players.length} player${state.players.length === 1 ? "" : "s"} waiting.`}
+      <section className="container max-w-lg py-10 sm:py-14">
+        <p className="mb-3 text-sm text-muted-foreground">
+          Lobby{" "}
+          <span className="font-mono font-semibold text-foreground">
+            {joinCode}
+          </span>
+        </p>
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+          {started
+            ? "This game has already started"
+            : full
+              ? "This lobby is full"
+              : "Join this lobby"}
+        </h1>
+        <p className="mt-3 text-muted-foreground">
+          {started || full
+            ? "Ask for a new lobby code, or start your own game."
+            : `${state.players.length} player${state.players.length === 1 ? "" : "s"} waiting.`}
+        </p>
+
+        {!started && !full && (
+          <form
+            className="mt-7 border-y py-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleJoin();
+            }}
+          >
+            <label htmlFor="join-name" className="text-sm font-semibold">
+              Your name{" "}
+              <span className="font-normal text-muted-foreground">
+                (optional)
+              </span>
+            </label>
+            <div className="mt-2 flex gap-2">
+              <Input
+                id="join-name"
+                autoComplete="nickname"
+                value={displayName}
+                onChange={(event) => {
+                  setDisplayName(sanitizeName(event.target.value));
+                  setJoinError(null);
+                }}
+                placeholder="Guest"
+                maxLength={10}
+                disabled={isJoining}
+                aria-describedby="join-hint"
+                className="h-11 min-w-0 flex-1"
+              />
+              <Button type="submit" size="lg" disabled={isJoining}>
+                {isJoining ? "Joining…" : "Join"}
+              </Button>
+            </div>
+            <p id="join-hint" className="mt-2 text-sm text-muted-foreground">
+              Up to 10 letters or numbers.
             </p>
-
-            {!started && !full && (
-              <div className="mt-6 text-left">
-                <label
-                  htmlFor="join-name"
-                  className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
-                >
-                  Your name
-                </label>
-                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    id="join-name"
-                    value={displayName}
-                    onChange={(event) =>
-                      setDisplayName(sanitizeName(event.target.value))
-                    }
-                    placeholder="Guest"
-                    maxLength={10}
-                    className="sm:flex-1"
-                  />
-                  <Button
-                    type="button"
-                    onClick={() => void handleJoin()}
-                    disabled={isJoining}
-                    className="rounded-xl"
-                  >
-                    {isJoining ? "Joining…" : "Join"}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {errorMessage && (
-              <p className="mt-4 text-sm font-medium text-destructive">
-                {errorMessage}
+            {joinError && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {joinError}
               </p>
             )}
+          </form>
+        )}
 
-            <Button asChild variant="outline" className="mt-6 rounded-xl">
-              <Link href="/lobby">Back to multiplayer</Link>
-            </Button>
-          </div>
-        </div>
+        {errorMessage && (
+          <p role="alert" className="mt-4 text-sm text-destructive">
+            {errorMessage}
+          </p>
+        )}
+        <Link
+          href="/lobby"
+          className="mt-6 inline-block text-sm font-medium underline underline-offset-4"
+        >
+          Back to multiplayer
+        </Link>
       </section>
     );
   }
 
-  const elapsed = Date.now() - fetchedAt;
+  const elapsed = Math.max(0, now - fetchedAt);
   const secondsLeft = state.roundRevealed
     ? secondsUntil(state.revealDeadlineAt, state.serverTime, elapsed)
     : secondsUntil(state.roundDeadlineAt, state.serverTime, elapsed);
@@ -452,197 +463,167 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
   // the button said "See final scores" while the countdown promised a next round.
   const isLastRound = state.currentRound >= state.totalRounds;
   const maxTotal = state.totalRounds * MAX_ROUND_SCORE;
-  const winner = [...state.players].sort(
-    (a, b) => b.totalScore - a.totalScore,
-  )[0];
-  // Referenced so the 1s tick re-renders the countdown.
-  void tick;
+  const hostNotice = becameHost && isHost && (
+    <p role="status" className="mt-3 text-sm text-muted-foreground">
+      The previous host left. You’re now the host.
+    </p>
+  );
+  const feedback = (actionMessage || errorMessage) && (
+    <p role="alert" className="mt-3 text-sm text-destructive">
+      {actionMessage || errorMessage}
+    </p>
+  );
 
-  // ---- waiting room ----
   if (state.status === "waiting") {
     return (
-      <section className="container py-10 sm:py-14">
-        <div className="mx-auto max-w-2xl">
-          <div className="surface-card rounded-2xl p-6 text-center sm:p-8">
-            <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              <Users className="size-3.5" />
-              Waiting room
-            </span>
-            <p className="mt-6 text-sm text-muted-foreground">Lobby code</p>
-            <p className="font-mono-accent mt-1 text-5xl font-bold tracking-[0.2em]">
-              {joinCode}
-            </p>
+      <section className="container max-w-2xl py-10 sm:py-14">
+        <h1 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+          Waiting room
+        </h1>
+        <p className="mt-3 text-muted-foreground">
+          Share the link or lobby code with friends before the game starts.
+        </p>
+        <div className="mt-7 rounded-lg border bg-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-medium text-muted-foreground">
+                Lobby code
+              </h2>
+              <p className="mt-1 select-all font-mono text-3xl font-bold tracking-[0.12em] sm:text-4xl">
+                {joinCode}
+              </p>
+            </div>
             <Button
               type="button"
               variant="outline"
+              size="lg"
+              className="w-full px-5 sm:w-auto"
               onClick={() => void handleCopy()}
-              className="mt-4 rounded-xl"
             >
-              {copied ? (
-                <>
-                  <Check className="size-4 text-success" />
-                  Link copied!
-                </>
+              {copyStatus === "copied" ? (
+                <Check className="text-success" />
               ) : (
-                <>
-                  <Copy className="size-4" />
-                  Copy invite link
-                </>
+                <Copy />
               )}
+              <span aria-live="polite">
+                {copyStatus === "copied" ? "Link copied" : "Copy invite link"}
+              </span>
             </Button>
           </div>
-
-          <div className="surface-card mt-5 rounded-2xl p-6 sm:p-7">
-            <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Players ({state.players.length} / 8)
-            </h2>
-            <div className="mt-4">
-              <LobbyScoreboard
-                players={state.players}
-                hostPlayerId={state.hostPlayerId}
-                youPlayerId={state.you.playerId}
-                colorIndex={colorIndex}
-                showRoundDetail={false}
-                showGuessStatus={false}
-              />
-            </div>
-          </div>
-
-          {isHost ? (
-            <Button
-              type="button"
-              onClick={() => void handleStart()}
-              size="xl"
-              className="mt-6 w-full rounded-2xl shadow-glow"
-            >
-              <Play className="size-5" />
-              Start game
-            </Button>
-          ) : (
-            <p className="mt-6 text-center text-sm text-muted-foreground">
-              Waiting for the host to start…
-            </p>
-          )}
-
-          {actionMessage && (
-            <p className="mt-3 text-center text-sm font-medium text-destructive">
-              {actionMessage}
+          {copyStatus === "failed" && (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              Couldn’t copy the link. Select and share the code above instead.
             </p>
           )}
         </div>
+        <h2 className="mt-8 mb-3 flex items-baseline justify-between text-lg font-semibold">
+          Players
+          <span
+            className="text-sm font-normal text-muted-foreground tabular"
+            aria-live="polite"
+          >
+            {state.players.length} of 8
+          </span>
+        </h2>
+        <LobbyScoreboard
+          players={state.players}
+          hostPlayerId={state.hostPlayerId}
+          youPlayerId={state.you.playerId}
+          colorIndex={colorIndex}
+          showRoundDetail={false}
+          showGuessStatus={false}
+          waiting
+        />
+        {hostNotice}
+        {isHost ? (
+          <Button
+            type="button"
+            onClick={() => void handleStart()}
+            disabled={isSubmitting}
+            size="lg"
+            className="mt-6 w-full sm:w-auto"
+          >
+            <Play />
+            {isSubmitting ? "Starting…" : "Start game"}
+          </Button>
+        ) : (
+          <p role="status" className="mt-6 text-sm text-muted-foreground">
+            Waiting for the host to start…
+          </p>
+        )}
+        {feedback}
       </section>
     );
   }
 
-  // ---- final scoreboard ----
   if (state.status === "finished") {
+    const highScore = Math.max(
+      ...state.players.map((player) => player.totalScore),
+    );
+    const winners = state.players.filter(
+      (player) => player.totalScore === highScore,
+    );
+
     return (
-      <section className="container py-10 sm:py-14">
-        <div className="mx-auto max-w-2xl">
-          <div className="surface-card relative overflow-hidden rounded-3xl px-6 py-10 text-center sm:px-10">
-            <div
-              className="absolute inset-0 -z-10 bg-grid-fade"
-              aria-hidden="true"
-            />
-            <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              <Flag className="size-3.5" />
-              Lobby complete
-            </span>
-            {winner && (
-              <>
-                <p className="mt-6 text-sm text-muted-foreground">Winner</p>
-                <p className="mt-1 text-4xl font-bold tracking-tight sm:text-5xl">
-                  {winner.displayName}
-                </p>
-                <p className="mt-3 flex items-baseline justify-center gap-2">
-                  <span className="text-3xl font-bold tabular">
-                    <CountUp value={winner.totalScore} />
-                  </span>
-                  <span className="text-base text-muted-foreground">
-                    / {maxTotal.toLocaleString("en-US")}
-                  </span>
-                </p>
-              </>
-            )}
-          </div>
-
-          <div className="surface-card mt-5 rounded-2xl p-6 sm:p-7">
-            <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Final scores
-            </h2>
-            <div className="mt-4">
-              <LobbyScoreboard
-                players={state.players}
-                hostPlayerId={state.hostPlayerId}
-                youPlayerId={state.you.playerId}
-                colorIndex={colorIndex}
-                showRoundDetail={false}
-                showGuessStatus={false}
-              />
-            </div>
-          </div>
-
-          {/* Another game with the same people, same code, nobody re-joining.
-              Only the host can press it, because only the host can deal rounds,
-              so everyone else gets told what they are waiting for rather than
-              being shown a button that would refuse them. */}
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            {isHost ? (
-              <Button
-                type="button"
-                size="xl"
-                className="rounded-2xl shadow-glow"
-                onClick={() => void handleRematch()}
-                disabled={isRematching}
-              >
-                <RotateCcw className="size-5" />
-                {isRematching ? "Starting…" : "Play again"}
-              </Button>
-            ) : (
-              <Button asChild size="xl" className="rounded-2xl shadow-glow">
-                <Link href="/lobby">
-                  <Users className="size-5" />
-                  New lobby
-                </Link>
-              </Button>
-            )}
-            <Button asChild size="xl" variant="outline" className="rounded-2xl">
-              <Link href="/leaderboard">
-                <Trophy className="size-5" />
-                View leaderboard
+      <section className="container max-w-2xl py-10 sm:py-14">
+        <h1 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
+          Final scores
+        </h1>
+        {winners.length > 0 && (
+          <p className="mt-4 mb-7 text-lg text-muted-foreground">
+            <strong className="font-semibold text-foreground">
+              {winners.length === 1
+                ? winners[0].displayName + " wins"
+                : "Tie for first"}
+            </strong>{" "}
+            with {highScore.toLocaleString("en-US")} out of{" "}
+            {maxTotal.toLocaleString("en-US")} points.
+          </p>
+        )}
+        <LobbyScoreboard
+          players={state.players}
+          hostPlayerId={state.hostPlayerId}
+          youPlayerId={state.you.playerId}
+          colorIndex={colorIndex}
+          showRoundDetail={false}
+          showGuessStatus={false}
+        />
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          {isHost ? (
+            <Button
+              type="button"
+              size="lg"
+              onClick={() => void handleRematch()}
+              disabled={isSubmitting}
+            >
+              <RotateCcw />
+              {isSubmitting ? "Starting…" : "Play again"}
+            </Button>
+          ) : (
+            <Button asChild size="lg">
+              <Link href="/lobby">
+                <Users />
+                New lobby
               </Link>
             </Button>
-          </div>
-
-          {becameHost && (
-            <p className="mt-4 text-center text-xs text-muted-foreground">
-              The previous host left, so you are the host now.
-            </p>
           )}
-
-          {isHost ? (
-            <p className="mt-4 text-center text-xs text-muted-foreground">
-              Play again keeps everyone here, on code {state.joinCode}. Scores
-              reset and five new locations are dealt.
-            </p>
-          ) : rematchWatchEnded ? (
-            <p className="mt-4 text-center text-xs text-muted-foreground">
-              Stopped watching for a new game. Reload this page if the host starts
-              one.
-            </p>
-          ) : (
-            <p className="mt-4 text-center text-xs text-muted-foreground">
-              Stay here if you want another round: if the host starts one, this
-              page joins it automatically.
-            </p>
-          )}
-
-          {actionMessage && (
-            <p className="mt-3 text-center text-sm font-medium text-destructive">
-              {actionMessage}
-            </p>
-          )}
+          <Button asChild size="lg" variant="outline">
+            <Link href="/leaderboard">
+              <Trophy />
+              View leaderboard
+            </Link>
+          </Button>
         </div>
+
+        {hostNotice}
+        <p className="mt-4 text-sm text-muted-foreground">
+          {isHost
+            ? `Play again to reset scores and start five new rounds with everyone in lobby ${state.joinCode}.`
+            : rematchWatchEnded
+              ? "Reload this page if the host starts another game."
+              : "Stay here to join automatically if the host starts another game."}
+        </p>
+        {feedback}
       </section>
     );
   }
@@ -651,183 +632,127 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
   const revealed = state.roundRevealed;
 
   return (
-    // The floating guess panel is anchored by the right column's `relative`,
-    // not by this section; without an anchor it escapes to the page and drags
-    // the layout out of the viewport.
-    <section className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-4 lg:px-6">
-      <div className="lg:grid lg:h-[calc(100dvh-8.5rem)] lg:grid-cols-[minmax(0,380px)_1fr] lg:gap-5">
-        {/* Left column: status + scoreboard */}
-        <div className="order-2 mt-3 lg:order-1 lg:mt-0 lg:overflow-y-auto">
-          <div className="surface-card rounded-2xl p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Round {state.currentRound} of {state.totalRounds}
-              </span>
-              <span
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-xs font-bold tabular",
-                  secondsLeft <= 10
-                    ? "bg-toronto-red/15 text-toronto-red"
-                    : "bg-muted text-muted-foreground",
-                )}
-              >
-                {secondsLeft}s
-              </span>
-            </div>
-
-            <p className="mt-3 text-sm font-medium">
-              {revealed
-                ? "Round results"
-                : `${progress.guessed} / ${progress.total} locked in`}
-            </p>
-
-            <div className="mt-4">
-              <LobbyScoreboard
-                players={state.players}
-                hostPlayerId={state.hostPlayerId}
-                youPlayerId={state.you.playerId}
-                colorIndex={colorIndex}
-                showRoundDetail={revealed}
-                showGuessStatus={!revealed}
-              />
-            </div>
-
-            {revealed && (
-              <>
-                {isHost ? (
-                  <Button
-                    type="button"
-                    onClick={() => void handleAdvance()}
-                    size="lg"
-                    className="mt-5 w-full rounded-xl shadow-glow"
-                  >
-                    {isLastRound ? "See final scores" : "Next round"}
-                  </Button>
-                ) : (
-                  <p className="mt-5 text-center text-xs text-muted-foreground">
-                    {/* Matches the host's button, which already says "See final
-                        scores" here. After the last round the timer is not
-                        counting toward another round, it is counting toward the
-                        final scoreboard, and saying otherwise promises a sixth
-                        round that never comes. */}
-                    {isLastRound ? "Show results in" : "Next round in"}{" "}
-                    {secondsLeft}s
-                  </p>
-                )}
-              </>
-            )}
-
-            {!revealed && (
-              <Button
-                type="button"
-                onClick={() => void handleSubmit()}
-                disabled={
-                  !guessLocation || isSubmitting || state.you.hasGuessed
-                }
-                size="lg"
-                className="mt-5 w-full rounded-xl shadow-glow"
-              >
-                <Crosshair className="size-4" />
-                {state.you.hasGuessed
-                  ? "Guess locked in"
-                  : isSubmitting
-                    ? "Submitting…"
-                    : guessLocation
-                      ? "Submit guess"
-                      : "Place a pin to guess"}
-              </Button>
-            )}
-
-            {actionMessage && (
-              <p className="mt-3 text-sm font-medium text-destructive">
-                {actionMessage}
-              </p>
-            )}
-          </div>
+    <section className="mx-auto grid w-full max-w-[1500px] gap-3 px-3 py-3 sm:px-4 lg:h-[max(32rem,calc(100dvh-4rem))] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_minmax(0,1fr)] lg:gap-5 lg:px-6 lg:py-5">
+      <header className="flex items-center justify-between gap-2 lg:col-start-1 lg:row-start-1 lg:border-b lg:pb-4">
+        <div>
+          <h1 className="text-base font-semibold tracking-tight sm:text-xl">
+            Round {state.currentRound} of {state.totalRounds}
+          </h1>
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {revealed
+              ? "Round results"
+              : `${progress.guessed} of ${progress.total} locked in`}
+          </p>
         </div>
+        <span
+          role="timer"
+          className={cn(
+            "text-3xl font-bold tracking-tight tabular",
+            secondsLeft <= 10 && "text-toronto-red",
+          )}
+        >
+          {secondsLeft}s
+        </span>
+      </header>
 
-        {/* Right column: panorama while guessing, everyone's pins on reveal.
-            One panorama and one map for the whole game, each kept mounted and
-            restyled between guessing and the reveal rather than swapped out.
-            Google bills every map and panorama the page builds, and swapping
-            used to build a panorama and two maps per player per round. */}
-        <div className="relative order-1 lg:order-2 lg:h-full">
-          {/* Hidden during the reveal the same way as single player: out of
-              the flow and inert, but still sized. */}
-          <div
-            inert={revealed}
-            className={cn(
-              "relative h-[46vh] min-h-[320px] w-full overflow-hidden rounded-2xl lg:h-full",
-              revealed &&
-                "pointer-events-none invisible absolute inset-x-0 top-0 opacity-0",
-            )}
-          >
-            {state.round && (
-              <GamePanorama
-                panoId={state.round.panoId}
-                heading={state.round.heading}
-                pitch={state.round.pitch}
-                zoom={state.round.zoom}
-              />
-            )}
-          </div>
+      {/* Keep a single billed panorama and map mounted across round transitions.
+          While the results are visible, the inert panorama stays sized but out
+          of the flow. On phones both viewers precede the actions and scores. */}
+      <div className="relative min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:h-full">
+        <div
+          inert={revealed}
+          className={cn(
+            "h-[max(13rem,calc(58dvh-7.5rem))] w-full overflow-hidden rounded-lg lg:h-full [&>div]:min-h-0 [&>div]:rounded-lg",
+            revealed
+              ? "pointer-events-none invisible absolute inset-x-0 top-0"
+              : "relative",
+          )}
+        >
+          {state.round && (
+            <GamePanorama
+              panoId={state.round.panoId}
+              heading={state.round.heading}
+              pitch={state.round.pitch}
+              zoom={state.round.zoom}
+            />
+          )}
+        </div>
+        <div
+          className={cn(
+            "overflow-hidden rounded-lg [&>div]:min-h-0 [&>div]:rounded-lg",
+            revealed
+              ? "h-[max(15rem,44dvh)] w-full lg:h-full"
+              : "mt-2 h-[max(13rem,calc(42dvh-6rem))] lg:absolute lg:right-4 lg:bottom-4 lg:z-20 lg:mt-0 lg:h-[min(32dvh,280px)] lg:min-h-[220px] lg:w-[340px] lg:border-4 lg:border-card lg:shadow-lg xl:w-[380px]",
+          )}
+        >
+          <GameMap
+            onMapClick={(lat, lng) => {
+              if (!revealed && !state.you?.hasGuessed) {
+                setGuessLocation({ lat, lng });
+              }
+            }}
+            guessLocation={revealed ? null : guessLocation}
+            actualLocation={revealed ? state.actualLocation : null}
+            isGuessing={!revealed}
+            guessPins={revealed ? revealPins : undefined}
+            viewResetKey={state.currentRound}
+          />
+        </div>
+      </div>
 
-          {/* The one map: floats over the panorama on desktop while guessing,
-              fills the column with everyone's pins on reveal. */}
-          <div
-            className={cn(
-              revealed
-                ? "h-[46vh] min-h-[320px] w-full lg:h-full"
-                : "mt-3 lg:absolute lg:bottom-4 lg:right-4 lg:z-20 lg:mt-0 lg:w-[340px] xl:w-[380px]",
-            )}
-          >
-            <div
-              className={cn(
-                revealed
-                  ? "h-full"
-                  : "glass-strong overflow-hidden rounded-2xl shadow-elevated",
-              )}
+      <div className="lg:col-start-1 lg:row-start-2">
+        {revealed ? (
+          isHost ? (
+            <Button
+              type="button"
+              onClick={() => void handleAdvance()}
+              disabled={isSubmitting}
+              size="lg"
+              className="w-full"
             >
-              <div
-                className={cn(
-                  "flex items-center justify-between gap-2 px-3.5 pt-3",
-                  revealed && "hidden",
-                )}
-              >
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                  <MapPin className="size-3.5 text-toronto-red" />
-                  Your guess
-                </span>
-                <span
-                  className={cn(
-                    "text-xs font-medium",
-                    guessLocation ? "text-success" : "text-muted-foreground",
-                  )}
-                >
-                  {state.you.hasGuessed
-                    ? "Locked in"
-                    : guessLocation
-                      ? "Pin placed"
-                      : "Tap the map"}
-                </span>
-              </div>
-              <div className={cn(revealed ? "h-full" : "h-[240px] p-2.5")}>
-                <GameMap
-                  onMapClick={(lat, lng) => {
-                    if (!revealed && !state.you?.hasGuessed) {
-                      setGuessLocation({ lat, lng });
-                    }
-                  }}
-                  guessLocation={revealed ? null : guessLocation}
-                  actualLocation={revealed ? state.actualLocation : null}
-                  isGuessing={!revealed}
-                  guessPins={revealed ? revealPins : undefined}
-                  viewResetKey={state.currentRound}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+              {isSubmitting
+                ? "Continuing…"
+                : isLastRound
+                  ? "See final scores"
+                  : "Next round"}
+            </Button>
+          ) : (
+            <p className="text-center text-sm text-muted-foreground">
+              {isLastRound ? "Final scores in" : "Next round in"} {secondsLeft}s
+            </p>
+          )
+        ) : (
+          <Button
+            type="button"
+            onClick={() => void handleSubmit()}
+            disabled={!guessLocation || isSubmitting || state.you.hasGuessed}
+            size="lg"
+            className="w-full"
+          >
+            {state.you.hasGuessed ? <Check /> : <Crosshair />}
+            {state.you.hasGuessed
+              ? "Guess locked in"
+              : isSubmitting
+                ? "Submitting…"
+                : guessLocation
+                  ? "Submit guess"
+                  : "Place a pin to guess"}
+          </Button>
+        )}
+        {hostNotice}
+        {feedback}
+      </div>
+
+      <div className="min-w-0 pt-3 lg:col-start-1 lg:row-start-3 lg:overflow-y-auto lg:pt-0">
+        <h2 className="mb-3 font-semibold">Scores</h2>
+        <LobbyScoreboard
+          players={state.players}
+          hostPlayerId={state.hostPlayerId}
+          youPlayerId={state.you.playerId}
+          colorIndex={colorIndex}
+          showRoundDetail={revealed}
+          showGuessStatus={!revealed}
+        />
       </div>
     </section>
   );

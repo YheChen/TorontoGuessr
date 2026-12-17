@@ -17,12 +17,13 @@ export function LoadingScreen({
 }) {
   return (
     <div
+      role="status"
       className={cn(
-        "surface-card flex flex-col items-center justify-center gap-4 rounded-2xl px-8 py-16 text-center",
+        "flex flex-col items-center justify-center gap-4 rounded-lg px-8 py-16 text-center",
         className,
       )}
     >
-      <Spinner size={34} />
+      <span aria-hidden="true"><Spinner size={28} /></span>
       <div className="space-y-1">
         <p className="text-base font-semibold text-foreground">{title}</p>
         {description && (
@@ -50,13 +51,11 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border/80 bg-muted/30 px-8 py-14 text-center",
+        "flex flex-col items-center justify-center gap-3 border-y px-8 py-14 text-center",
         className,
       )}
     >
-      <span className="grid size-12 place-items-center rounded-full bg-accent text-primary">
-        <Icon className="size-6" />
-      </span>
+      <Icon aria-hidden="true" className="size-7 text-muted-foreground" />
       <div className="space-y-1">
         <p className="text-base font-semibold text-foreground">{title}</p>
         {description && (
@@ -86,13 +85,11 @@ export function ErrorCard({
     <div
       role="alert"
       className={cn(
-        "surface-card flex flex-col items-center gap-4 rounded-2xl px-8 py-12 text-center",
+        "surface-card flex flex-col items-center gap-4 rounded-lg px-8 py-12 text-center",
         className,
       )}
     >
-      <span className="grid size-12 place-items-center rounded-full bg-destructive/12 text-destructive ring-1 ring-inset ring-destructive/25">
-        <AlertTriangle className="size-6" />
-      </span>
+      <AlertTriangle aria-hidden="true" className="size-7 text-destructive" />
       <div className="space-y-1">
         <p className="text-lg font-semibold text-foreground">{title}</p>
         {message && (

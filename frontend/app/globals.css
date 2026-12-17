@@ -6,18 +6,18 @@
 
 @utility container {
   margin-inline: auto;
-  padding-inline: 1.25rem;
-  @media (width >= --theme(--breakpoint-sm)) {
-    max-width: none;
-  }
-  @media (width >= 1280px) {
-    max-width: 1280px;
+  width: 100%;
+  padding-inline: 1.125rem;
+  max-width: 80rem;
+  @media (width >= 640px) {
+    padding-inline: 2.5rem;
   }
 }
 
 @theme {
-  --font-sans: var(--font-sans), system-ui, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -59,464 +59,126 @@
   --color-medal-silver: hsl(var(--medal-silver));
   --color-medal-bronze: hsl(var(--medal-bronze));
 
-  --radius-2xl: calc(var(--radius) + 6px);
-  --radius-xl: calc(var(--radius) + 2px);
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 4px);
-  --radius-sm: calc(var(--radius) - 8px);
+  --radius-2xl: 1rem;
+  --radius-xl: 0.75rem;
+  --radius-lg: 0.625rem;
+  --radius-md: 0.5rem;
+  --radius-sm: 0.375rem;
 
-  --shadow-soft:
-    0 1px 2px hsl(220 40% 10% / 0.04), 0 8px 24px -12px hsl(220 40% 10% / 0.18);
-  --shadow-elevated:
-    0 4px 12px -4px hsl(220 40% 10% / 0.12),
-    0 16px 40px -16px hsl(220 40% 10% / 0.28);
-  --shadow-glow:
-    0 0 0 1px hsl(var(--primary) / 0.2),
-    0 10px 30px -10px hsl(var(--primary) / 0.45);
-  --shadow-inner-top: inset 0 1px 0 0 hsl(0 0% 100% / 0.06);
-
-  --background-image-grid-fade: radial-gradient(
-    ellipse 80% 60% at 50% 0%,
-    hsl(var(--glow) / 0.12),
-    transparent 70%
-  );
-
-  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
-
-  --animate-accordion-down: accordion-down 0.2s ease-out;
-  --animate-accordion-up: accordion-up 0.2s ease-out;
-
-  @keyframes accordion-down {
-    from {
-      height: 0;
-    }
-    to {
-      height: var(--radix-accordion-content-height);
-    }
-  }
-  @keyframes accordion-up {
-    from {
-      height: var(--radix-accordion-content-height);
-    }
-    to {
-      height: 0;
-    }
-  }
-}
-
-/*
-  The default border color has changed to `currentcolor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
-
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
-*/
-@layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
-  }
-}
-
-@utility glass {
-  /* Layered glass surface used by floating panels / HUD */
-  background-color: hsl(var(--card) / 0.72);
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  border: 1px solid hsl(var(--border) / 0.8);
-}
-
-@utility glass-strong {
-  background-color: hsl(var(--card) / 0.86);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid hsl(var(--border) / 0.9);
+  --shadow-soft: 0 1px 4px rgb(16 32 47 / 0.12);
+  --shadow-elevated: 0 6px 24px rgb(16 32 47 / 0.12);
 }
 
 @utility surface-card {
-  /* Premium elevated card */
-  background: linear-gradient(
-    180deg,
-    hsl(var(--card)) 0%,
-    hsl(var(--card) / 0.92) 100%
-  );
-  border: 1px solid hsl(var(--border));
-  box-shadow:
-    0 1px 0 0 hsl(var(--foreground) / 0.02) inset,
-    0 1px 2px hsl(220 40% 10% / 0.04),
-    0 8px 24px -12px hsl(220 40% 10% / 0.18);
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+}
+
+/* The streetcar and spot illustrations are printed on white. Blend the
+   paper away on both canvases, retaining the ink colours in night mode. */
+@utility print-art {
+  mix-blend-mode: multiply;
   .dark & {
-    box-shadow:
-      0 1px 0 0 hsl(0 0% 100% / 0.04) inset,
-      0 2px 6px hsl(0 0% 0% / 0.3),
-      0 16px 40px -16px hsl(0 0% 0% / 0.6);
+    filter: invert(1) hue-rotate(180deg);
+    mix-blend-mode: screen;
   }
 }
-
-@utility dark {
-  & .surface-card {
-    box-shadow:
-      0 1px 0 0 hsl(0 0% 100% / 0.04) inset,
-      0 2px 6px hsl(0 0% 0% / 0.3),
-      0 16px 40px -16px hsl(0 0% 0% / 0.6);
-  }
-}
-
-@utility text-gradient {
-  /* Soft brand gradient text */
-  background: linear-gradient(
-    120deg,
-    hsl(var(--toronto-azure)),
-    hsl(var(--toronto-sky))
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-@utility hairline {
-  /* Hairline divider */
-  border-color: hsl(var(--border) / 0.7);
-}
-
-@utility text-balance {
-  text-wrap: balance;
-}
-
-@utility text-pretty {
-  text-wrap: pretty;
-}
-
-@utility bg-map-grid {
-  /* Cartographic grid texture for backgrounds */
-  background-image:
-    linear-gradient(to right, hsl(var(--grid-line) / 0.5) 1px, transparent 1px),
-    linear-gradient(to bottom, hsl(var(--grid-line) / 0.5) 1px, transparent 1px);
-  background-size: 56px 56px;
-}
-
-@utility bg-map-grid-fine {
-  background-image:
-    linear-gradient(
-      to right,
-      hsl(var(--grid-line) / 0.35) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      hsl(var(--grid-line) / 0.35) 1px,
-      transparent 1px
-    );
-  background-size: 24px 24px;
-}
-
-@utility bg-spotlight {
-  /* Radial spotlight glow */
-  background: radial-gradient(
-    60% 50% at 50% 0%,
-    hsl(var(--glow) / 0.16) 0%,
-    transparent 70%
-  );
-}
-
-@utility animate-fade-up {
-  /* Animation entrances */
-  animation: fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@utility animate-fade-in {
-  animation: fade-in 0.5s ease both;
-}
-
-@utility animate-scale-in {
-  animation: scale-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@utility animate-marker-drop {
-  animation: marker-drop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
-@utility animate-shimmer {
-  background-size: 200% 100%;
-  animation: shimmer 1.6s linear infinite;
-}
-
-@utility animate-float {
-  animation: float 6s ease-in-out infinite;
-}
-
-@utility animate-pulse-ring {
-  animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@utility delay-75 {
-  /* Stagger helpers */
-  animation-delay: 75ms;
-}
-
-@utility delay-150 {
-  animation-delay: 150ms;
-}
-
-@utility delay-225 {
-  animation-delay: 225ms;
-}
-
-@utility delay-300 {
-  animation-delay: 300ms;
-}
-
-@utility delay-450 {
-  animation-delay: 450ms;
-}
-
-@utility delay-600 {
-  animation-delay: 600ms;
-}
-
-/*
-  TorontoGuessr design system: "Cartographic Premium"
-  Deep-navy, map-first surfaces with an azure interactive accent and a
-  restrained Toronto-red highlight. Dark is the default canvas; light is a
-  cool, paper-white companion. All shadcn semantic tokens stay neutral-cool so
-  existing primitives keep working, while brand colors live in dedicated vars.
-*/
 
 @layer base {
   :root {
-    /* Surfaces */
-    --background: 210 38% 98%;
-    --foreground: 222 47% 11%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-
-    /* Interactive / brand */
-    --primary: 214 88% 48%;
+    --background: 45 38% 97%;
+    --foreground: 213 48% 15%;
+    --card: 42 50% 99%;
+    --card-foreground: var(--foreground);
+    --popover: 42 50% 99%;
+    --popover-foreground: var(--foreground);
+    --primary: 4 78% 46%;
     --primary-foreground: 0 0% 100%;
-
-    --secondary: 214 32% 95%;
-    --secondary-foreground: 217 40% 22%;
-
-    --muted: 214 30% 95%;
-    --muted-foreground: 216 16% 44%;
-
-    --accent: 213 60% 94%;
-    --accent-foreground: 215 50% 22%;
-
-    --destructive: 0 72% 48%;
+    --secondary: 40 14% 91%;
+    --secondary-foreground: var(--foreground);
+    --muted: 42 17% 93%;
+    --muted-foreground: 213 14% 36%;
+    --accent: 40 18% 90%;
+    --accent-foreground: var(--foreground);
+    --destructive: 355 82% 38%;
     --destructive-foreground: 0 0% 100%;
-
-    --success: 152 64% 30%;
+    --success: 158 70% 26%;
     --success-foreground: 0 0% 100%;
-
-    /* Lines & focus */
-    --border: 214 28% 89%;
-    --input: 214 28% 87%;
-    --ring: 214 88% 48%;
-
-    --radius: 0.85rem;
-
-    /* Brand accents (used directly, not via shadcn semantics) */
-    --toronto-navy: 217 100% 18%;
-    --toronto-azure: 214 88% 48%;
-    --toronto-sky: 202 92% 56%;
-    --toronto-red: 351 80% 45%;
-    --gold: 41 96% 52%;
-
-    /* Medal colors: tuned to stay readable as text on light surfaces */
+    --border: 40 12% 81%;
+    --input: 214 9% 63%;
+    --ring: 208 78% 39%;
+    --toronto-navy: 213 48% 15%;
+    --toronto-azure: 207 66% 39%;
+    --toronto-sky: 203 68% 52%;
+    --toronto-red: 355 77% 44%;
+    --gold: 35 96% 30%;
     --medal-gold: 38 92% 32%;
     --medal-silver: 215 16% 40%;
     --medal-bronze: 26 58% 36%;
-
-    /* Decorative */
-    --grid-line: 214 40% 84%;
-    --glow: 214 90% 60%;
-    --surface-shimmer: 214 60% 96%;
   }
 
   .dark {
-    --background: 218 46% 7%;
-    --foreground: 210 40% 98%;
-
-    --card: 217 40% 11%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 217 42% 10%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 211 92% 60%;
-    --primary-foreground: 218 60% 8%;
-
-    --secondary: 217 34% 16%;
-    --secondary-foreground: 210 40% 96%;
-
-    --muted: 217 32% 15%;
-    --muted-foreground: 215 22% 68%;
-
-    --accent: 213 60% 18%;
-    --accent-foreground: 210 40% 96%;
-
-    --destructive: 0 72% 52%;
-    --destructive-foreground: 0 0% 100%;
-
-    --success: 152 58% 46%;
+    --background: 214 35% 10%;
+    --foreground: 42 30% 95%;
+    --card: 214 30% 14%;
+    --popover: 214 30% 14%;
+    --primary: 5 100% 69%;
+    --primary-foreground: 214 42% 8%;
+    --secondary: 214 22% 21%;
+    --muted: 214 24% 17%;
+    --muted-foreground: 212 16% 73%;
+    --accent: 214 23% 23%;
+    --destructive: 354 95% 72%;
+    --destructive-foreground: 214 42% 8%;
+    --success: 154 52% 60%;
     --success-foreground: 152 80% 6%;
-
-    --border: 216 34% 18%;
-    --input: 216 34% 20%;
-    --ring: 211 92% 60%;
-
-    --toronto-navy: 217 100% 16%;
-    --toronto-azure: 211 92% 60%;
-    --toronto-sky: 200 94% 62%;
-    --toronto-red: 351 84% 58%;
-    --gold: 41 96% 58%;
-
-    /* Medal colors: bright enough to read on the dark canvas */
+    --border: 215 18% 27%;
+    --input: 215 15% 46%;
+    --ring: 201 78% 67%;
+    --toronto-azure: 207 80% 68%;
+    --toronto-sky: 200 80% 72%;
+    --toronto-red: 354 94% 69%;
+    --gold: 41 96% 65%;
     --medal-gold: 41 96% 60%;
     --medal-silver: 214 18% 74%;
     --medal-bronze: 28 72% 62%;
-
-    --grid-line: 214 40% 26%;
-    --glow: 211 92% 60%;
-    --surface-shimmer: 217 40% 18%;
   }
-}
 
-@layer base {
-  * {
+  *, ::before, ::after {
     @apply border-border;
   }
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
     -webkit-text-size-adjust: 100%;
-  }
-
-  ::selection {
-    background-color: hsl(var(--primary) / 0.25);
-    color: hsl(var(--foreground));
   }
 
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    min-height: 100vh;
   }
 
-  /* Numeric tabular feel for scores / coordinates / timers */
+  button:enabled, summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: hsl(var(--toronto-azure) / 0.2);
+  }
+
   .tabular {
     font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum";
   }
 
   .font-mono-accent {
-    font-family: var(--font-mono, ui-monospace, "SF Mono", SFMono-Regular,
-        "Roboto Mono", Menlo, Consolas, monospace);
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
-  }
-
-  /* Refined focus ring everywhere */
-  :focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px hsl(var(--background)),
-      0 0 0 4px hsl(var(--ring) / 0.65);
-    border-radius: var(--radius);
-  }
-
-  /* Custom scrollbar */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(var(--border)) transparent;
-  }
-  *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  *::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  *::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--muted-foreground) / 0.32);
-    border-radius: 9999px;
-    border: 2px solid transparent;
-    background-clip: content-box;
-  }
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--muted-foreground) / 0.55);
-  }
-}
-
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes scale-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes marker-drop {
-  0% {
-    opacity: 0;
-    transform: translateY(-28px) scale(0.8);
-  }
-  60% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-@keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 hsl(var(--toronto-red) / 0.5);
-  }
-  70% {
-    box-shadow: 0 0 0 12px hsl(var(--toronto-red) / 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 hsl(var(--toronto-red) / 0);
   }
 }
 

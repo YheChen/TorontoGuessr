@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Swords } from "lucide-react";
+import { Check, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createChallenge } from "@/lib/api";
 import { buildChallengeUrl } from "@/lib/game-params";
@@ -26,11 +26,13 @@ export function ChallengeFriend({
 }: ChallengeFriendProps) {
   const [isCreating, setIsCreating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleChallenge = async () => {
     setIsCreating(true);
     setErrorMessage(null);
+    setLink(null);
 
     try {
       const { code } = await createChallenge(sessionId, playToken);
@@ -46,14 +48,18 @@ export function ChallengeFriend({
         try {
           await navigator.share({ title: "TorontoGuessr challenge", text });
           return;
-        } catch {
-          // Share cancelled or unavailable; fall through to copying.
+        } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") return;
         }
       }
 
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2500);
+      } catch {
+        setLink(url);
+      }
     } catch (error) {
       const message =
         error instanceof Error
@@ -66,29 +72,40 @@ export function ChallengeFriend({
   };
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="min-w-0">
       <Button
         type="button"
         onClick={() => void handleChallenge()}
         disabled={isCreating}
-        size="xl"
+        aria-live="polite"
         variant="outline"
-        className="rounded-2xl"
+        className="h-11 w-full px-2 max-[360px]:text-[13px]"
       >
         {copied ? (
           <>
-            <Check className="size-5 text-success" />
-            Link copied!
+            <Check aria-hidden="true" className="text-success" />
+            Link copied
           </>
         ) : (
           <>
-            <Swords className="size-5" />
-            {isCreating ? "Creating link…" : "Challenge a friend"}
+            <Users aria-hidden="true" className="hidden min-[420px]:block" />
+            {isCreating ? "Creating…" : "Challenge a friend"}
           </>
         )}
       </Button>
+      {link && (
+        <label className="mt-2 block text-xs text-muted-foreground">
+          Copy your challenge link
+          <input
+            readOnly
+            value={link}
+            onFocus={(event) => event.currentTarget.select()}
+            className="mt-1 w-full rounded-md border border-input bg-card p-2 text-sm"
+          />
+        </label>
+      )}
       {errorMessage && (
-        <p className="text-xs font-medium text-destructive">{errorMessage}</p>
+        <p role="alert" className="mt-2 text-xs wrap-anywhere text-destructive">{errorMessage}</p>
       )}
     </div>
   );
