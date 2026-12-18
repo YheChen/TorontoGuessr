@@ -12,6 +12,9 @@ import type {
   GameStatsResponse,
   GuessLocation,
   GuessResponse,
+  HoldAction,
+  HoldListResponse,
+  HoldListView,
   JoinLobbyResponse,
   LeaderboardPeriod,
   LeaderboardResponse,
@@ -22,6 +25,7 @@ import type {
   SaveScoreResponse,
   StartGameResponse,
   SummaryResponse,
+  UpdateHoldResponse,
   UpdateLocationReviewResponse,
 } from "@/lib/types";
 
@@ -84,10 +88,12 @@ export function startGame(
   mode: GameMode = "classic",
   challengeCode?: string | null
 ) {
-  // The browser's own id, and only for the daily: it is what lets the server
-  // notice a second attempt at the same day's challenge. Sent for the daily alone
-  // rather than on every start, so nothing else is ever keyed by it.
-  const clientId = mode === "daily" ? getClientId() : null;
+  // The browser's own id, on every start. For the daily it is what lets the
+  // server notice a second attempt at the same day's challenge. For every mode it
+  // lets the leaderboard hold rule tell one player's run of top scores from many
+  // players' (backend/src/player-key.ts). The server never stores it as sent:
+  // only a keyed hash that changes every day.
+  const clientId = getClientId();
   return request<StartGameResponse>(
     "/games/start",
     {
@@ -354,6 +360,30 @@ export function deleteRejectedLocations(adminToken: string) {
       headers: getAdminHeaders(adminToken),
     }
   );
+}
+
+export function fetchLeaderboardHolds(
+  view: HoldListView,
+  page: number,
+  adminToken: string
+) {
+  const searchParams = new URLSearchParams({ view, page: String(page) });
+  return request<HoldListResponse>(
+    `/admin/leaderboard-holds?${searchParams.toString()}`,
+    { headers: getAdminHeaders(adminToken) }
+  );
+}
+
+export function updateLeaderboardHold(
+  sessionId: string,
+  action: HoldAction,
+  adminToken: string
+) {
+  return request<UpdateHoldResponse>(`/admin/leaderboard-holds/${sessionId}`, {
+    method: "PATCH",
+    headers: getAdminHeaders(adminToken),
+    body: JSON.stringify({ action }),
+  });
 }
 
 export function fetchGameStats(days = 30) {

@@ -16,6 +16,8 @@ import {
   requirePlayToken,
 } from "./play-token.js";
 import { syncStreak } from "./profile-store.js";
+import { holdIfRepeatTopScore } from "./leaderboard-holds.js";
+import { NO_PLAYER_KEYS, type PlayerKeys } from "./player-key.js";
 import { createHttpError } from "./http-utils.js";
 import {
   createGuestUsername,
@@ -115,6 +117,12 @@ const OPTIONAL_COLUMN_GROUPS = {
     warning:
       "[game-store] daily_key column missing; run add_daily_attempt_key.sql. The daily challenge can be replayed for a perfect score until then, because one play reveals all five answers.",
   },
+  /** add_leaderboard_holds.sql */
+  playerKeys: {
+    columns: ["ip_key", "client_key"],
+    warning:
+      "[game-store] ip_key/client_key columns missing; run add_leaderboard_holds.sql. Guests cannot be recognised by the leaderboard hold rule until then, so only signed-in players' repeat top scores are held.",
+  },
 } as const;
 
 type ColumnGroup = keyof typeof OPTIONAL_COLUMN_GROUPS;
@@ -128,6 +136,7 @@ const sessionSchema: SessionSchema = {
   modes: true,
   playToken: true,
   dailyKey: true,
+  playerKeys: true,
 };
 const warnedGroups = new Set<ColumnGroup>();
 
@@ -306,6 +315,8 @@ function mapSessionRecord(record: GameSessionRecord): GameSession {
     roundStartedAt: record.round_started_at ?? null,
     playTokenHash: record.play_token_hash ?? null,
     dailyKey: record.daily_key ?? null,
+    ipKey: record.ip_key ?? null,
+    clientKey: record.client_key ?? null,
   };
 }
 
@@ -339,6 +350,11 @@ function buildSessionInsert(
 
   if (schema.dailyKey) {
     base.daily_key = session.dailyKey;
+  }
+
+  if (schema.playerKeys) {
+    base.ip_key = session.ipKey;
+    base.client_key = session.clientKey;
   }
 
   return base;
@@ -432,6 +448,8 @@ interface CreateGameSessionOptions {
   challengeDate?: string | null;
   /** See daily-attempt.ts. Null for anything but a keyed daily attempt. */
   dailyKey?: string | null;
+  /** Who started it, as the hold rule recognises players. See player-key.ts. */
+  playerKeys?: PlayerKeys;
 }
 
 /**
@@ -459,6 +477,7 @@ export async function createGameSession(
     mode = "classic",
     challengeDate = null,
     dailyKey = null,
+    playerKeys = NO_PLAYER_KEYS,
   }: CreateGameSessionOptions = {}
 ): Promise<{ session: GameSession; playToken: string }> {
   const playToken = createPlayToken();
@@ -479,6 +498,8 @@ export async function createGameSession(
     roundStartedAt: new Date().toISOString(),
     playTokenHash: hashPlayToken(playToken),
     dailyKey: mode === "daily" ? dailyKey : null,
+    ipKey: playerKeys.ipKey,
+    clientKey: playerKeys.clientKey,
   };
 
   let record: GameSessionRecord;
@@ -642,6 +663,9 @@ export async function submitGuess(
       if (parsed.gameFinished && userId) {
         await attributeFinishedGame(sessionId, userId);
       }
+      if (parsed.gameFinished) {
+        await holdIfRepeatTopScore(sessionId, parsed.totalScore);
+      }
       return {
         ...parsed.result,
         totalScore: parsed.totalScore,
@@ -756,6 +780,11 @@ export async function submitGuess(
   // finished the game and is therefore the only one entitled to claim it.
   if (gameFinished && userId) {
     await attributeFinishedGame(sessionId, userId);
+  }
+  // After attribution, so the account is one of the ways the hold rule can
+  // recognise the player. Never throws, and does nothing below a top score.
+  if (gameFinished) {
+    await holdIfRepeatTopScore(sessionId, updatedRecord.total_score);
   }
 
   return {
@@ -957,21 +986,111 @@ async function resolveAccountNames(
   return names;
 }
 
-export async function getLeaderboard({
-  limit = 10,
-  page = 1,
-  period = "lifetime",
-  board = "global",
-}: LeaderboardQuery = {}) {
+/** Flips to false when leaderboard_page is missing (add_leaderboard_holds.sql). */
+let leaderboardRpcAvailable = true;
+/** Flips to false when game_sessions.board_status is missing (same migration). */
+let leaderboardHoldFilterAvailable = true;
+
+function isMissingFunctionError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /could not find the function|function .* does not exist/i.test(error.message)
+  );
+}
+
+const leaderboardPageSchema = z.object({
+  total: z.number().int().nonnegative(),
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      username: z.string().nullable(),
+      total_score: z.number().int(),
+      rounds_played: z.number().int().nullable(),
+      completed_at: z.string().nullable(),
+      user_id: z.string().nullable().optional(),
+    })
+  ),
+});
+
+interface LeaderboardWindow {
+  board: LeaderboardBoard;
+  /** Earliest completion counted on the global board; null for all time. */
+  since: string | null;
+  /** The daily challenge's date, for the challenge board only. */
+  challengeDate: string | null;
+  limit: number;
+  offset: number;
+}
+
+interface LeaderboardRows {
+  records: LeaderboardRecord[];
+  total: number;
+}
+
+/**
+ * One page of a board from the leaderboard_page function: each player once, at
+ * their best game in the period, with held games left out (see
+ * add_leaderboard_holds.sql for who counts as one player). `total` counts
+ * players, so the page count matches what the board shows.
+ *
+ * Null when the function cannot answer, and the caller falls back to the plain
+ * query below. A missing function (the migration not applied yet) is remembered
+ * for the life of the instance; any other failure costs only this request.
+ */
+async function readLeaderboardPage({
+  since,
+  challengeDate,
+  limit,
+  offset,
+}: LeaderboardWindow): Promise<LeaderboardRows | null> {
+  if (!leaderboardRpcAvailable) {
+    return null;
+  }
+
+  try {
+    const payload = await callRpc<unknown>("leaderboard_page", {
+      p_since: since,
+      p_challenge_date: challengeDate,
+      p_limit: limit,
+      p_offset: offset,
+    });
+    const page = leaderboardPageSchema.parse(payload);
+    return { records: page.entries, total: page.total };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (isMissingFunctionError(error)) {
+      leaderboardRpcAvailable = false;
+      console.warn(
+        `[game-store] leaderboard_page is missing; run add_leaderboard_holds.sql. The boards list every game, one row each, until then: ${message}`
+      );
+    } else {
+      console.warn(
+        `[game-store] leaderboard_page failed, serving this page from the plain query: ${message}`
+      );
+    }
+    return null;
+  }
+}
+
+/**
+ * The board as it was before leaderboard_page: one row per GAME, so one player
+ * can fill a page. Kept as the fallback so the board never depends on the
+ * migration. Still leaves held games out whenever the column exists.
+ */
+async function readLeaderboardRows({
+  board,
+  since,
+  challengeDate,
+  limit,
+  offset,
+}: LeaderboardWindow): Promise<LeaderboardRows> {
   const filters: Filters = { status: "finished" };
-  const offset = (page - 1) * limit;
 
   if (board === "challenge") {
     // Today's daily challenge only; period does not apply.
     filters.mode = "daily";
-    filters.challenge_date = getTorontoDateKey();
+    filters.challenge_date = challengeDate;
   } else {
-    const since = getLeaderboardSince(period);
     if (since) {
       filters.completed_at = { op: "gte", value: since };
     }
@@ -981,6 +1100,10 @@ export async function getLeaderboard({
     if (sessionSchema.modes) {
       filters.mode = { op: "neq", value: "challenge" };
     }
+  }
+
+  if (leaderboardHoldFilterAvailable) {
+    filters.board_status = { op: "neq", value: "held" };
   }
 
   const runQuery = (activeFilters: Filters) =>
@@ -997,42 +1120,85 @@ export async function getLeaderboard({
       countRows(GAME_SESSIONS_TABLE, { filters: activeFilters }),
     ]);
 
-  let records: LeaderboardRecord[] = [];
-  let total = 0;
-  try {
-    [records, total] = await runQuery(filters);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+  // Each branch below gives up one thing a missing migration took away and
+  // tries again, so a database missing several migrations still gets a board on
+  // the first request. Every retry clears the condition that led to it (a latch
+  // or a filter), so this ends after at most three retries.
+  let activeFilters = filters;
+  for (;;) {
+    try {
+      const [records, total] = await runQuery(activeFilters);
+      return { records, total };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
 
-    // user_id is only there to look a name up with, so a database without it
-    // serves the board under the stored names instead of failing. Checked before
-    // the branches below, because this error would otherwise be misread as a
-    // missing `mode` column and drop the challenge-game exclusion as well.
-    if (leaderboardAttributionAvailable && message.includes("user_id")) {
-      leaderboardAttributionAvailable = false;
-      console.warn(
-        `[game-store] game_sessions.user_id missing; run link_game_sessions_to_accounts.sql. Leaderboard names come from the stored snapshot until then: ${message}`
-      );
-      [records, total] = await runQuery(filters);
-    } else if (board === "challenge") {
-      // Challenge board before the mode columns exist: present an empty board
-      // rather than failing the page. (PostgREST reports the missing `mode`
-      // column obliquely, parsing it as its ordered-set aggregate function.)
-      console.warn(
-        `[game-store] challenge leaderboard unavailable, returning empty board: ${message}`
-      );
-    } else if ("mode" in filters) {
-      // The mode exclusion is a refinement, never a reason to fail the main
-      // leaderboard: drop it and serve the board unfiltered.
-      const { mode: _excludedMode, ...filtersWithoutMode } = filters;
-      console.warn(
-        `[game-store] could not exclude challenge games from the global leaderboard, serving unfiltered: ${message}`
-      );
-      [records, total] = await runQuery(filtersWithoutMode);
-    } else {
+      // user_id is only there to look a name up with, so a database without it
+      // serves the board under the stored names instead of failing. Checked
+      // before the branches below, because this error would otherwise be misread
+      // as a missing `mode` column and drop the challenge-game exclusion as well.
+      if (leaderboardAttributionAvailable && message.includes("user_id")) {
+        leaderboardAttributionAvailable = false;
+        console.warn(
+          `[game-store] game_sessions.user_id missing; run link_game_sessions_to_accounts.sql. Leaderboard names come from the stored snapshot until then: ${message}`
+        );
+        continue;
+      }
+
+      if ("board_status" in activeFilters && message.includes("board_status")) {
+        // Before holds existed every game was eligible, so dropping the filter
+        // serves exactly the board there was. Checked before the challenge
+        // branch, which would otherwise answer this with an empty board.
+        leaderboardHoldFilterAvailable = false;
+        const { board_status: _heldFilter, ...filtersWithoutHolds } = activeFilters;
+        activeFilters = filtersWithoutHolds;
+        console.warn(
+          `[game-store] game_sessions.board_status missing; run add_leaderboard_holds.sql. No game is held off the boards until then: ${message}`
+        );
+        continue;
+      }
+
+      if (board === "challenge") {
+        // Challenge board before the mode columns exist: present an empty board
+        // rather than failing the page. (PostgREST reports the missing `mode`
+        // column obliquely, parsing it as its ordered-set aggregate function.)
+        console.warn(
+          `[game-store] challenge leaderboard unavailable, returning empty board: ${message}`
+        );
+        return { records: [], total: 0 };
+      }
+
+      if ("mode" in activeFilters) {
+        // The mode exclusion is a refinement, never a reason to fail the main
+        // leaderboard: drop it and serve the board unfiltered.
+        const { mode: _excludedMode, ...filtersWithoutMode } = activeFilters;
+        activeFilters = filtersWithoutMode;
+        console.warn(
+          `[game-store] could not exclude challenge games from the global leaderboard, serving unfiltered: ${message}`
+        );
+        continue;
+      }
+
       throw error;
     }
   }
+}
+
+export async function getLeaderboard({
+  limit = 10,
+  page = 1,
+  period = "lifetime",
+  board = "global",
+}: LeaderboardQuery = {}) {
+  const window: LeaderboardWindow = {
+    board,
+    since: board === "challenge" ? null : getLeaderboardSince(period),
+    challengeDate: board === "challenge" ? getTorontoDateKey() : null,
+    limit,
+    offset: (page - 1) * limit,
+  };
+
+  const { records, total } =
+    (await readLeaderboardPage(window)) ?? (await readLeaderboardRows(window));
 
   const accountNames = await resolveAccountNames(records);
 
@@ -1059,6 +1225,13 @@ export async function getLeaderboard({
     hasPreviousPage: page > 1,
     hasNextPage: page < totalPages,
   };
+}
+
+/** Reset the leaderboard's fallback latches. Test-only. */
+export function resetLeaderboardState(): void {
+  leaderboardRpcAvailable = true;
+  leaderboardHoldFilterAvailable = true;
+  leaderboardAttributionAvailable = true;
 }
 
 interface GameStatsQuery {

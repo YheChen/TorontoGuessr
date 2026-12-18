@@ -65,6 +65,13 @@ export interface GameSession {
    * See daily-attempt.ts.
    */
   dailyKey: string | null;
+  /**
+   * Keyed hashes of the IP address and browser id that started the game, which
+   * change every Toronto day. Only the leaderboard hold rule reads them, inside
+   * the database. See player-key.ts.
+   */
+  ipKey: string | null;
+  clientKey: string | null;
 }
 
 /** Raw `game_sessions` row shape as returned by PostgREST. */
@@ -87,6 +94,9 @@ export interface GameSessionRecord {
   play_token_hash?: string | null;
   /** Absent until add_daily_attempt_key.sql is applied. */
   daily_key?: string | null;
+  /** Absent until add_leaderboard_holds.sql is applied. */
+  ip_key?: string | null;
+  client_key?: string | null;
 }
 
 export type LobbyStatus = "waiting" | "in_progress" | "finished";

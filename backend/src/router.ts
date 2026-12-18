@@ -57,6 +57,13 @@ import { withDailyGames } from "./play-limit.js";
 import { requireAdminToken } from "./admin-auth.js";
 import { readPlayToken } from "./play-token.js";
 import { readClientId, resolveDailyKey } from "./daily-attempt.js";
+import { readPlayerKeys } from "./player-key.js";
+import {
+  HOLD_ACTIONS,
+  HOLD_LIST_VIEWS,
+  listLeaderboardHolds,
+  setLeaderboardHold,
+} from "./leaderboard-holds.js";
 import { optionalUser, requireUser } from "./auth.js";
 import {
   getGameHistory,
@@ -122,6 +129,13 @@ const adminLocationReviewQuerySchema = z.object({
 });
 const adminLocationReviewActionSchema = z.object({
   action: z.enum(["accept", "reject", "undo"]),
+});
+const adminHoldListQuerySchema = z.object({
+  view: z.enum(HOLD_LIST_VIEWS).default("held"),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+});
+const adminHoldActionSchema = z.object({
+  action: z.enum(HOLD_ACTIONS),
 });
 const lobbyNameSchema = z.object({
   displayName: z.string().optional(),
@@ -242,6 +256,32 @@ export async function routeRequest(
       return;
     }
 
+    if (request.method === "GET" && pathname === "/admin/leaderboard-holds") {
+      requireAdminToken(request);
+      const query = adminHoldListQuerySchema.parse({
+        view: url.searchParams.get("view") ?? undefined,
+        page: url.searchParams.get("page") ?? undefined,
+      });
+
+      sendJson(response, 200, await listLeaderboardHolds(query));
+      return;
+    }
+
+    const adminHoldParams = matchRoute(
+      pathname,
+      "/admin/leaderboard-holds/:sessionId"
+    );
+    if (request.method === "PATCH" && adminHoldParams?.sessionId) {
+      requireAdminToken(request);
+      const sessionId = requireSessionId(adminHoldParams.sessionId);
+      const parsedBody = adminHoldActionSchema.parse(await readBody(request));
+
+      sendJson(response, 200, {
+        game: await setLeaderboardHold(sessionId, parsedBody.action),
+      });
+      return;
+    }
+
     if (request.method === "POST" && pathname === "/games/start") {
       // Starting a game is the most expensive route (Street View + inserts),
       // so cap it per IP to deter session spam.
@@ -296,6 +336,11 @@ export async function routeRequest(
             })
           : null;
 
+      // Every mode, so the leaderboard hold rule can tell one player's run of
+      // top scores from many players' (player-key.ts). Keyed hashes that change
+      // daily, never the address or browser id themselves.
+      const playerKeys = readPlayerKeys(request);
+
       // Counted against the daily game limit only once everything above has
       // passed, and given back if the session cannot be created, so a refused
       // daily replay or a database error does not use up one of the day's games.
@@ -304,6 +349,7 @@ export async function routeRequest(
           mode,
           challengeDate,
           dailyKey,
+          playerKeys,
         })
       );
       // Built from the record the insert just returned, not read back. This was
