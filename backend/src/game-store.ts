@@ -19,9 +19,11 @@ import { syncStreak } from "./profile-store.js";
 import { holdIfRepeatTopScore } from "./leaderboard-holds.js";
 import { NO_PLAYER_KEYS, type PlayerKeys } from "./player-key.js";
 import { createHttpError } from "./http-utils.js";
+import { findNameProblem } from "./name-moderation.js";
 import {
   createGuestUsername,
   resolveDefaultUsername,
+  resolvePublicUsername,
 } from "./username-utils.js";
 import type {
   GameMode,
@@ -971,8 +973,9 @@ async function resolveAccountNames(
     for (const profile of profiles) {
       const displayName = profile.display_name?.trim();
       // An account with no name of its own falls through to the stored guest
-      // name, which is the only name that game has.
-      if (displayName) {
+      // name, which is the only name that game has. So does one whose name was
+      // claimed before the moderation rules and would be refused today.
+      if (displayName && !findNameProblem(displayName)) {
         names.set(profile.user_id, displayName);
       }
     }
@@ -1208,7 +1211,7 @@ export async function getLeaderboard({
     // every game the account has played rather than only on games played after it.
     username:
       (record.user_id ? accountNames.get(record.user_id) : null) ??
-      resolveDefaultUsername(record.username, record.id),
+      resolvePublicUsername(record.username, record.id),
     totalScore: record.total_score,
     roundsPlayed: record.rounds_played ?? 0,
     completedAt: record.completed_at,

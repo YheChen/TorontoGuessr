@@ -1,8 +1,11 @@
+import { findNameProblem } from "./name-moderation.js";
+
 /**
  * Display-name rules for accounts.
  *
  * Uniqueness is enforced case-insensitively in the database (a unique index on
- * lower(display_name)); this module owns the shape rules and the reserved list.
+ * lower(display_name)); this module owns the shape rules and the reserved list,
+ * and name-moderation.ts decides what is offensive or impersonates someone.
  * Kept pure so every rule is unit testable.
  */
 
@@ -93,6 +96,17 @@ export function validateDisplayName(input: unknown): DisplayNameResult {
   // from the auto-assigned names used for unattributed games.
   if (/^guest[0-9_]*$/.test(comparisonKey)) {
     return { ok: false, reason: "That name is reserved." };
+  }
+
+  const problem = findNameProblem(trimmed);
+  if (problem) {
+    return {
+      ok: false,
+      reason:
+        problem === "impersonation"
+          ? "That name is reserved."
+          : "That name is not allowed. Please choose another.",
+    };
   }
 
   return { ok: true, value: trimmed, comparisonKey };

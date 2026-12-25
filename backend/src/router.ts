@@ -52,7 +52,7 @@ import {
   enterRequestTimings,
   logRequestTiming,
 } from "./observability.js";
-import { enforceRateLimit } from "./rate-limit.js";
+import { enforceRateLimit, enforceRateLimitForKey } from "./rate-limit.js";
 import { withDailyGames } from "./play-limit.js";
 import { requireAdminToken } from "./admin-auth.js";
 import { readPlayToken } from "./play-token.js";
@@ -66,6 +66,7 @@ import {
 } from "./leaderboard-holds.js";
 import { optionalUser, requireUser } from "./auth.js";
 import {
+  deleteAccount,
   getGameHistory,
   getOrCreateProfile,
   importStreakBest,
@@ -793,6 +794,34 @@ export async function routeRequest(
       sendJson(response, 200, {
         profile: await setDisplayName(user, body.displayName),
       });
+      return;
+    }
+
+    // Deleting the account. Required to ship the mobile app at all: App Store
+    // Review Guideline 5.1.1(v) makes in-app account deletion mandatory once an
+    // app can create accounts.
+    if (request.method === "DELETE" && pathname === "/me") {
+      const user = await requireUser(request);
+
+      // A quarter of what profile-update allows. Nobody deletes their account
+      // twenty times a minute, and the handful left over covers a client
+      // retrying after a lost response, which deleteAccount is idempotent for.
+      //
+      // Keyed on the ACCOUNT, and therefore checked after the token, unlike the
+      // IP buckets above. This is the one route Apple requires to be reachable,
+      // and nothing before the guard is expensive (requireUser is a signature
+      // check with no round trips), so there is no load to shed and no reason to
+      // let five unauthenticated calls spend the allowance of everyone sharing a
+      // NAT — or to cap an address an abuser can rotate with a header anyway.
+      enforceRateLimitForKey(
+        response,
+        `profile-delete:${user.userId}`,
+        { limit: 5 },
+        "Too many updates. Please wait a moment."
+      );
+
+      await deleteAccount(user);
+      sendJson(response, 200, { deleted: true });
       return;
     }
 
