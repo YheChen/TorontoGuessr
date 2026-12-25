@@ -285,6 +285,15 @@ export function updateDisplayName(displayName: string) {
   );
 }
 
+/** Erase the signed-in account. Safe to repeat if a response is lost. */
+export function deleteAccount() {
+  return request<{ deleted: true }>(
+    "/me",
+    { method: "DELETE" },
+    { authenticated: true }
+  );
+}
+
 /** This account's finished games, newest first. */
 export function fetchGameHistory({
   page = 1,

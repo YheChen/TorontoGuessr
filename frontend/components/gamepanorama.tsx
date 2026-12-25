@@ -118,11 +118,20 @@ export default function GamePanorama({
     <div
       data-testid="game-panorama"
       data-loaded={loaded ? "true" : "false"}
-      className="relative h-full min-h-[320px] w-full overflow-hidden rounded-2xl bg-black ring-1 ring-border/60"
+      role="region"
+      aria-label="Street View"
+      // Square at the bottom: Google writes its logo, copyright and links along
+      // that edge, and a rounded corner would clip them.
+      className="relative h-full min-h-[320px] w-full overflow-hidden rounded-t-2xl bg-black ring-1 ring-border/60"
     >
       {(!isLoaded || !loaded) && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/70 text-white backdrop-blur-xs">
-          <Spinner size={32} />
+        <div
+          role="status"
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/70 text-white backdrop-blur-xs"
+        >
+          <span aria-hidden="true">
+            <Spinner size={32} />
+          </span>
           <p className="text-sm font-medium text-white/80">
             {isLoaded ? "Loading Street View…" : "Loading Google Maps…"}
           </p>

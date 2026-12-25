@@ -2,10 +2,11 @@ import type React from "react";
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/theme-provider";
 import { MapThemeProvider } from "@/components/site/map-theme";
 import { AppShell } from "@/components/site/app-shell";
+import { SpeedInsights } from "@/components/site/speed-insights";
+import { ADS_ENABLED, ADSENSE_CLIENT } from "@/lib/ads";
 import { getSiteUrl } from "@/lib/site-url";
 
 const inter = Inter({
@@ -33,7 +34,6 @@ export const metadata: Metadata = {
     "A Street View guessing game for Toronto. Read the street signs, storefronts and skyline, then pin where you think you are. Five rounds, a daily challenge, and rooms to play with friends.",
   keywords: [
     "Toronto",
-    "GeoGuessr",
     "Street View",
     "geography game",
     "map game",
@@ -52,9 +52,9 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/TorontoGuessrThumbnail.webp",
-        width: 1200,
-        height: 630,
-        alt: "TorontoGuessr",
+        width: 1280,
+        height: 853,
+        alt: "The Toronto sign at Nathan Phillips Square",
       },
     ],
   },
@@ -68,6 +68,9 @@ export const metadata: Metadata = {
   icons: {
     icon: "/favicon.ico",
   },
+  // Lets AdSense confirm who owns the site. Its script would do that too, but
+  // that only loads once a visitor allows ads (components/site/ad-consent.tsx).
+  other: ADS_ENABLED ? { "google-adsense-account": ADSENSE_CLIENT } : {},
 };
 
 export const viewport: Viewport = {
@@ -91,22 +94,13 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Warm up Google Maps origins before the game page needs them. */}
-        <link rel="preconnect" href="https://maps.googleapis.com" />
-        <link rel="preconnect" href="https://maps.gstatic.com" />
-        <link
-          rel="dns-prefetch"
-          href="https://streetviewpixels-pa.googleapis.com"
-        />
-        <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1882742970007273"
-          crossOrigin="anonymous"
-        ></script>
+        {/* Counts visits without cookies, so it does not wait for consent. The
+            hash is left out because a sign-in link carries its tokens there. */}
         <script
           defer
           src="https://cloud.umami.is/script.js"
           data-website-id="aabe665b-45c4-4c8e-98fb-e0d6265a3509"
+          data-exclude-hash="true"
         ></script>
       </head>
       <body className="font-sans">

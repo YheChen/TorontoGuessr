@@ -30,6 +30,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { LegalConsent } from "@/components/site/legal-consent";
 import { Spinner } from "@/components/site/spinner";
 import { Turnstile, isTurnstileConfigured } from "@/components/turnstile";
 import {
@@ -193,7 +194,7 @@ export function AccountMenu() {
             <DropdownMenuItem asChild>
               <Link href="/me">
                 <History className="size-4" />
-                Streak and games
+                Streak, games and settings
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -218,12 +219,20 @@ export function AccountMenu() {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
-                Signing out will delete this account
+                You won’t be able to sign back in
               </AlertDialogTitle>
               <AlertDialogDescription>
-                This account has no email. If you sign out, you’ll lose your
-                streak and saved name permanently. To keep them, finish a game
-                and add an email first.
+                This account has no email, so signing out loses your streak and
+                saved name for good. To keep them, finish a game and add an email
+                first. To erase the account instead,{" "}
+                <Link
+                  href="/me"
+                  onClick={() => setConfirmSignOut(false)}
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  delete it from your account page
+                </Link>
+                .
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -334,6 +343,8 @@ export function AccountMenu() {
               {stage === "error" && message && (
                 <p role="alert" className="wrap-anywhere text-sm font-medium text-destructive">{message}</p>
               )}
+
+              <LegalConsent onNavigate={() => setOpen(false)} />
             </form>
           )}
         </DialogContent>

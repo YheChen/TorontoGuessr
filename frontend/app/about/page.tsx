@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Play } from "lucide-react";
+import { AdSlot } from "@/components/site/ad-slot";
 import { PlayButton } from "@/components/site/play-button";
 
 export const metadata: Metadata = {
@@ -143,7 +144,13 @@ export default function About() {
           </a>
           .
         </p>
+        <p className="mt-4 max-w-2xl">
+          This is an independent fan and city trivia project. It is not
+          affiliated with, endorsed by, or sponsored by GeoGuessr AB, Google LLC,
+          or the City of Toronto.
+        </p>
       </section>
+      <AdSlot slot="content" className="mt-10" />
     </article>
   );
 }

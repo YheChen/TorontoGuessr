@@ -1,4 +1,5 @@
 import type React from "react";
+import { MapsPreconnect } from "@/components/site/maps-preconnect";
 import { PlayPausedScreen } from "@/components/site/play-paused";
 import { PLAY_PAUSED } from "@/lib/play-status";
 
@@ -14,5 +15,11 @@ export default function GameLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return PLAY_PAUSED ? <PlayPausedScreen /> : children;
+  if (PLAY_PAUSED) return <PlayPausedScreen />;
+  return (
+    <>
+      <MapsPreconnect />
+      {children}
+    </>
+  );
 }
