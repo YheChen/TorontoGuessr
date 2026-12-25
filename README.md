@@ -1,6 +1,6 @@
 # TorontoGuessr
 
-A Toronto Street View location-guessing game with **8,000+ games played** by real
+A Toronto Street View location-guessing game with **8,500+ games played** by real
 players. Live at **[www.torontoguessr.ca](https://www.torontoguessr.ca)**.
 
 **[Play now](https://www.torontoguessr.ca)** ·
@@ -19,7 +19,7 @@ sign-up needed to play.
 
 | | |
 | --- | --- |
-| **3,800+ games started, 1,800+ finished** | verifiable live from the public [stats endpoint](#api) |
+| **8,500+ games started, 4,200+ finished** | verifiable live from the public [stats endpoint](#api) |
 | **1,080 Google Street View panoramas** | live via the Maps JS API; 866 human-reviewed, 214 rejected as unplayable |
 | **Next.js 15 / React 19 on Vercel** | App Router, server-rendered marketing pages, client game stage |
 | **Supabase Postgres, service-role only** | RLS enabled with zero policies on all six tables |
