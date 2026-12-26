@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/chart";
 import { PlayButton } from "@/components/site/play-button";
 import { ScoreRange } from "@/components/score-range";
+import { AdSlot } from "@/components/site/ad-slot";
 import { LoadingScreen, ErrorCard, EmptyState } from "@/components/site/states";
 import { fetchGameStats } from "@/lib/api";
 import { daysSinceLaunch, formatDay } from "@/lib/date-toronto";
@@ -333,6 +334,7 @@ export function StatsClient() {
             </>
           ))}
       </div>
+      <AdSlot slot="content" className="mt-12" />
     </section>
   );
 }

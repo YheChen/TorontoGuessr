@@ -134,6 +134,18 @@ export function readStreak(now: Date = new Date()): StreakState {
   }
 }
 
+/** Forget the streak kept in this browser, once its account is deleted. */
+export function clearStreak(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage blocked, so there was nothing kept to forget.
+  }
+}
+
 /** Record a finished game for today and return the updated streak. */
 export function recordPlayedToday(now: Date = new Date()): StreakState {
   if (typeof window === "undefined") {

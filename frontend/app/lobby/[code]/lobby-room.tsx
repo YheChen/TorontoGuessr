@@ -662,7 +662,7 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
         <div
           inert={revealed}
           className={cn(
-            "h-[max(13rem,calc(58dvh-7.5rem))] w-full overflow-hidden rounded-lg lg:h-full [&>div]:min-h-0 [&>div]:rounded-lg",
+            "h-[max(13rem,calc(58dvh-7.5rem))] w-full overflow-hidden rounded-t-lg lg:h-full [&>div]:min-h-0 [&>div]:rounded-t-lg",
             revealed
               ? "pointer-events-none invisible absolute inset-x-0 top-0"
               : "relative",
@@ -679,10 +679,12 @@ export function LobbyRoom({ joinCode }: { joinCode: string }) {
         </div>
         <div
           className={cn(
-            "overflow-hidden rounded-lg [&>div]:min-h-0 [&>div]:rounded-lg",
+            "overflow-hidden rounded-t-lg [&>div]:min-h-0 [&>div]:rounded-t-lg",
             revealed
               ? "h-[max(15rem,44dvh)] w-full lg:h-full"
-              : "mt-2 h-[max(13rem,calc(42dvh-6rem))] lg:absolute lg:right-4 lg:bottom-4 lg:z-20 lg:mt-0 lg:h-[min(32dvh,280px)] lg:min-h-[220px] lg:w-[340px] lg:border-4 lg:border-card lg:shadow-lg xl:w-[380px]",
+              : // bottom-8 keeps the map clear of Google's copyright and links along
+                // the bottom of Street View.
+                "mt-2 h-[max(13rem,calc(42dvh-6rem))] lg:absolute lg:right-4 lg:bottom-8 lg:z-20 lg:mt-0 lg:h-[min(32dvh,280px)] lg:min-h-[220px] lg:w-[340px] lg:border-4 lg:border-card lg:shadow-lg xl:w-[380px]",
           )}
         >
           <GameMap

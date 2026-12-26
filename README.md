@@ -26,23 +26,6 @@ sign-up needed to play.
 | **Server-authoritative scoring** | answer coordinates never reach the browser |
 | **324 unit tests + browser suite** | plus CodeQL, a 15-minute production smoke test, and Dependabot |
 
-<!--
-SCREENSHOTS GO HERE. Capture the five images listed in the project notes, drop
-them in docs/screenshots/, and uncomment this block:
-
-## Screenshots
-
-| Guessing | Result |
-| --- | --- |
-| ![Street View round in progress](docs/screenshots/gameplay.png) | ![Round result with guess and answer](docs/screenshots/result.png) |
-
-![Full game flow](docs/screenshots/gameplay.gif)
-
-| Leaderboard | Location review tool |
-| --- | --- |
-| ![Leaderboard](docs/screenshots/leaderboard.png) | ![Admin location review](docs/screenshots/admin-review.png) |
--->
-
 ---
 
 ## Contents
@@ -958,7 +941,8 @@ them; the full contents are below.
 PORT=3001
 SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
+# A separate server key, never the browser one. See "Restricting the Google Maps keys".
+NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-server-google-maps-api-key
 ADMIN_REVIEW_TOKEN=your-long-random-admin-token
 LOCATION_GENERATION_ENABLED=false
 ```
@@ -988,7 +972,8 @@ the published JWKS with no secret at all.
 ```env
 NEXT_PUBLIC_API_BASE_URL=http://localhost:3001/api
 SITE_URL=http://localhost:3000
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
+# Public: restrict it to your own sites. See "Restricting the Google Maps keys".
+NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-browser-google-maps-api-key
 ```
 
 Optional, for push updates in multiplayer lobbies (without them lobbies still
@@ -1050,12 +1035,58 @@ project's `/api` and `SITE_URL` set to the canonical domain (used by the sitemap
 and robots routes; `/game` is excluded from crawling because it auto-starts a
 session).
 
-**Google Maps key.** Restrict the browser key by HTTP referrer to the domains
-you actually serve, plus any preview pattern. The cleanest long-term split is a
-referrer-restricted browser key for the frontend and a separate server key for
-backend metadata requests; the repo currently tolerates one key for both. The
-backend only needs a Maps key at all if it is still doing metadata lookups for
-generation or `pano_id` backfill.
+### Restricting the Google Maps keys
+
+Anything named `NEXT_PUBLIC_` is readable by every visitor, so the browser key
+is only as safe as its restrictions. Use **two keys**, both in Google Cloud
+console under **APIs & Services > Credentials**.
+
+**Browser key** (the frontend project's `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`):
+
+1. Application restrictions: **Websites**. Add exactly the sites you serve:
+   `https://torontoguessr.ca/*` and `https://www.torontoguessr.ca/*`.
+2. Do not add `*.vercel.app/*`, because that lets any site on Vercel use the
+   key. Add one exact preview address if a preview needs maps, and make a third
+   key for `http://localhost:3000/*` rather than allowing it here.
+3. API restrictions: **Restrict key**, with only **Maps JavaScript API**.
+
+**Server key** (the backend project's variable of the same name). Only needed
+to generate or repair locations:
+
+1. API restrictions: only **Street View Static API**, which serves the metadata
+   lookups.
+2. Application restrictions: a website restriction does not work for server
+   requests. Vercel functions have no fixed IP address by default, so either
+   run generation from a machine whose IP you can list, or leave the variable
+   unset in production.
+3. Never reuse this key in the frontend.
+
+Then set a daily quota on each API and a billing alert, so that a leaked key
+costs little. If a key has ever been public without restrictions, rotate it.
+
+### Privacy, ads and content rules
+
+- **Policies.** [`/privacy`](frontend/app/privacy/page.tsx) and
+  [`/terms`](frontend/app/terms/page.tsx) describe what the code does today.
+  Change them in the same pull request as anything that collects, shares or
+  keeps data. The contact address and date live in
+  [`lib/legal.ts`](frontend/lib/legal.ts), and the address is a placeholder
+  until that mailbox exists.
+- **Ads.** [`lib/ads.ts`](frontend/lib/ads.ts) holds the on/off switch, the
+  publisher ID, the ad unit IDs and the list of pages that may show ads. No
+  Google ad code loads until a visitor allows it, and never on `/game` or in a
+  lobby. In AdSense, exclude `/game` and `/lobby` from Auto ads as well.
+- **EEA, UK and Switzerland.** Google requires a certified consent platform
+  before it serves personalized ads there, and the banner here is not one. Turn
+  on Google's own message in AdSense under **Privacy & messaging**.
+- **Names.** [`name-moderation.ts`](backend/src/name-moderation.ts) refuses
+  offensive and impersonating names when they are saved, and hides older ones on
+  the public leaderboard.
+- **Street View.** Do not screenshot, download, cache or proxy imagery, for the
+  site or for this README. Keep Google's logo and the links along the bottom of
+  every map and viewer uncovered and unclipped.
+- **Assets.** Every image, font and icon is listed in
+  [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md). Add a line there with each new one.
 
 ---
 
@@ -1083,6 +1114,7 @@ Base path `/api`. Rate limits are per IP per 60 seconds.
 | `POST /lobbies/:code/leave` | 30 | `x-player-token` |
 | `GET /me` | | bearer token; profile and streaks |
 | `PATCH /me` | 20 | set display name |
+| `DELETE /me` | 5 | deletes the account; its games stay, without a name; limited per account rather than per IP |
 | `GET /me/games` | | paged game history |
 | `POST /me/streak` | 10 | one-time carry of a pre-account best streak |
 | `GET /admin/review-locations` | 120 | `x-admin-token`; `index` or `locationId` |
@@ -1101,10 +1133,8 @@ accents in dedicated tokens, and a CN Tower-derived logo mark. Accessibility
 basics are in place: semantic HTML, labelled controls, a skip-to-content link,
 visible focus rings, and a global `prefers-reduced-motion` guard.
 
-Custom art is optional and hot-swappable. `BrandMark` and `FooterBackdrop` both
-probe for an image in `frontend/public/` (`/cntower-mark.png`,
-`/toronto-skyline.png`) and fall back to a built-in vector if it is missing, so
-a missing file never flashes a broken image.
+Where each image, font and icon came from is recorded in
+[`ATTRIBUTIONS.md`](ATTRIBUTIONS.md).
 
 ---
 

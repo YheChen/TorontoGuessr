@@ -123,7 +123,15 @@ const SWEEP_WIDTHS = [
 ] as const;
 
 /** Pages that render fully without Google Maps, so a sweep can be cheap. */
-const SWEEP_PATHS = ["/", "/leaderboard", "/about", "/stats", "/lobby"] as const;
+const SWEEP_PATHS = [
+  "/",
+  "/leaderboard",
+  "/about",
+  "/stats",
+  "/lobby",
+  "/privacy",
+  "/terms",
+] as const;
 
 test("the landing page renders its hero", async ({ page }) => {
   await page.goto("/");
@@ -271,6 +279,16 @@ test.describe("a round of play", () => {
       expect(box!.width, `${name} width`).toBeGreaterThan(200);
       expect(box!.height, `${name} height`).toBeGreaterThan(200);
     }
+
+    // Google's copyright, terms and "Report a problem" run along the bottom
+    // 14px of Street View and have to stay readable, so the guess panel that
+    // floats over the viewer has to stop above them.
+    const viewer = (await panorama.boundingBox())!;
+    const panel = (await page.getByTestId("submit-guess").boundingBox())!;
+    expect(
+      viewer.y + viewer.height - (panel.y + panel.height),
+      "the guess panel crowds Google's attribution",
+    ).toBeGreaterThanOrEqual(20);
 
     // Place a pin.
     //
