@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AdSlot } from "@/components/site/ad-slot";
 import { LoadingScreen } from "@/components/site/states";
 import { SelectedBoard } from "./selected-board";
 
@@ -19,6 +20,7 @@ export default function Leaderboard() {
       >
         <SelectedBoard />
       </Suspense>
+      <AdSlot slot="content" className="mt-12" />
     </section>
   );
 }

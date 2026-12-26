@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, Info, UserIcon } from "lucide-react";
+import { CalendarDays, Check, Info, UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DeleteAccount } from "@/components/delete-account";
 import { PlayButton } from "@/components/site/play-button";
 import { StatCard } from "@/components/site/stat-card";
 import { EmptyState, ErrorCard, LoadingScreen } from "@/components/site/states";
@@ -42,6 +43,7 @@ function completedLabel(completedAt: string | null): string {
 export function AccountClient() {
   const [checked, setChecked] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [entries, setEntries] = useState<GameHistoryEntry[]>([]);
   const [page, setPage] = useState(1);
@@ -109,6 +111,19 @@ export function AccountClient() {
               Play a game
             </PlayButton>
           }
+        />
+      </section>
+    );
+  }
+
+  if (deleted) {
+    return (
+      <section role="status" className="container max-w-5xl py-10 sm:py-14">
+        <EmptyState
+          icon={Check}
+          title="Your account has been deleted"
+          description="Your email, name and streaks are gone, and your past games no longer carry your name."
+          action={<PlayButton href="/game">Play as a guest</PlayButton>}
         />
       </section>
     );
@@ -272,6 +287,12 @@ export function AccountClient() {
               </>
             )}
           </>
+        )}
+
+        {/* Outside the block above, so an account whose history will not load
+            can still be deleted. */}
+        {!isLoading && signedIn && (
+          <DeleteAccount onDeleted={() => setDeleted(true)} />
         )}
       </div>
     </section>

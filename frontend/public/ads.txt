@@ -1,0 +1,11 @@
+# ads.txt: who may sell ads on torontoguessr.ca.
+#
+# Before relying on this file:
+#   1. In AdSense, open Account > Settings > Account information and check that
+#      the publisher ID below is yours. It has to match ADSENSE_CLIENT in
+#      frontend/lib/ads.ts, without the "ca-" prefix.
+#   2. Open https://torontoguessr.ca/ads.txt after deploying. AdSense can take a
+#      few days to report the file as found.
+#
+# Format: ad system domain, publisher ID, relationship, certification authority.
+google.com, pub-1882742970007273, DIRECT, f08c47fec0942fa0

@@ -92,10 +92,35 @@ export function enforceRateLimit(
   { limit, windowMs = 60_000 }: { limit: number; windowMs?: number },
   message: string
 ): void {
-  const result = checkRateLimit(`${bucket}:${clientIp(request)}`, {
-    limit,
-    windowMs,
-  });
+  enforceRateLimitForKey(
+    response,
+    `${bucket}:${clientIp(request)}`,
+    { limit, windowMs },
+    message
+  );
+}
+
+/**
+ * Cap a route per caller-supplied identity, or refuse the request.
+ *
+ * The same refusal as enforceRateLimit against a key the route chooses, for
+ * routes that have already verified a token. An IP bucket is the right default
+ * before auth and the wrong one after it: it is too coarse, because everyone
+ * behind one NAT shares a single allowance and can lock each other out, and too
+ * weak, because clientIp trusts a caller-supplied X-Forwarded-For and an actual
+ * abuser rotates it. A verified user id has neither problem.
+ *
+ * Only worth reaching for once the guard is cheap to get to: this necessarily
+ * runs after the token check, so the route pays for that verification even when
+ * the caller is over their limit.
+ */
+export function enforceRateLimitForKey(
+  response: ServerResponse,
+  key: string,
+  { limit, windowMs = 60_000 }: { limit: number; windowMs?: number },
+  message: string
+): void {
+  const result = checkRateLimit(key, { limit, windowMs });
   if (result.allowed) {
     return;
   }

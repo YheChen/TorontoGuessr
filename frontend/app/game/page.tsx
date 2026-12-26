@@ -478,7 +478,7 @@ export default function Game() {
             <div
               inert={inResults}
               className={cn(
-                "w-full [&>div]:min-h-0 [&>div]:rounded-lg",
+                "w-full [&>div]:min-h-0 [&>div]:rounded-t-lg",
                 inResults
                   ? "pointer-events-none invisible absolute inset-0 h-full opacity-0"
                   : "relative min-h-0 lg:absolute lg:inset-0",
@@ -545,7 +545,9 @@ export default function Game() {
               className={cn(
                 "relative z-20 min-w-0",
                 isPlaying &&
-                  "lg:absolute lg:right-4 lg:bottom-4 lg:w-[360px] xl:w-[400px]",
+                  // bottom-8 keeps the panel clear of the strip along the bottom
+                  // of Street View with Google's copyright and links.
+                  "lg:absolute lg:right-4 lg:bottom-8 lg:w-[360px] xl:w-[400px]",
               )}
             >
               <div
@@ -556,7 +558,7 @@ export default function Game() {
                     : "h-[clamp(225px,calc(100dvh-25rem),440px)] min-[600px]:h-full min-[600px]:min-h-[clamp(270px,68dvh,780px)]",
                 )}
               >
-                <div className="min-h-0 flex-1 [&>div]:h-full [&>div]:min-h-0 [&>div]:rounded-lg">
+                <div className="min-h-0 flex-1 [&>div]:h-full [&>div]:min-h-0 [&>div]:rounded-t-lg">
                   <GameMap
                     onMapClick={handleMapClick}
                     guessLocation={mapGuessLocation}

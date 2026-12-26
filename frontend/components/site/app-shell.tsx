@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AdConsent } from "@/components/site/ad-consent";
 import { Navbar } from "@/components/site/navbar";
 import { Footer } from "@/components/site/footer";
 
@@ -20,6 +21,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <Footer />
+      <AdConsent />
     </div>
   );
 }

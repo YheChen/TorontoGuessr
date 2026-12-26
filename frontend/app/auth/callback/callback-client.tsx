@@ -119,6 +119,7 @@ export function AuthCallbackClient() {
   return (
     <section className="container max-w-5xl py-10 sm:py-14">
       <div className="mx-auto max-w-xl">
+        {stage !== "done" && <h1 className="sr-only">Signing in</h1>}
         {stage === "working" && (
           <LoadingScreen
             title="Signing you in…"

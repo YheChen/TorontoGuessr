@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mail, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LegalConsent } from "@/components/site/legal-consent";
 import { Input } from "@/components/ui/input";
 import { Turnstile, isTurnstileConfigured } from "@/components/turnstile";
 import {
@@ -342,14 +343,17 @@ export function SaveProgress({
       </p>
 
       {stage === "idle" && (
-        <Button
-          type="button"
-          onClick={() => setStage("verifying")}
-          variant="outline"
-          className="mt-4"
-        >
-          Save my progress
-        </Button>
+        <>
+          <Button
+            type="button"
+            onClick={() => setStage("verifying")}
+            variant="outline"
+            className="mt-4"
+          >
+            Save my progress
+          </Button>
+          <LegalConsent />
+        </>
       )}
 
       {stage === "verifying" && (

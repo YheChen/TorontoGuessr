@@ -141,7 +141,7 @@ describe("AccountMenu, signed in", () => {
     await user.click(await screen.findByRole("button", { name: /account/i }));
     await user.click(await screen.findByText(/sign out/i));
 
-    expect(await screen.findByText(/will delete this account/i)).toBeTruthy();
+    expect(await screen.findByText(/won’t be able to sign back in/i)).toBeTruthy();
     expect(signOut).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: /sign out anyway/i }));
@@ -162,6 +162,6 @@ describe("AccountMenu, signed in", () => {
     await user.click(await screen.findByText(/sign out/i));
 
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText(/will delete this account/i)).toBeNull();
+    expect(screen.queryByText(/won’t be able to sign back in/i)).toBeNull();
   });
 });

@@ -62,7 +62,7 @@ export function ReviewLocationMap({ location }: ReviewLocationMapProps) {
   }
 
   return (
-    <div className="h-[300px] w-full overflow-hidden rounded-2xl ring-1 ring-border/60">
+    <div className="h-[300px] w-full overflow-hidden rounded-t-2xl ring-1 ring-border/60">
       <div ref={mapRef} className="h-full w-full" />
     </div>
   );

@@ -5,6 +5,7 @@ import { StreakBadge } from "@/components/streak-badge";
 import { ActivityChart } from "@/components/site/activity-chart";
 import { PlayButton } from "@/components/site/play-button";
 import { PlayPausedNotice } from "@/components/site/play-paused";
+import { RoundDiagram } from "@/components/site/round-diagram";
 import { resolveApiBaseUrl } from "@/lib/api-base-url";
 import { formatDay } from "@/lib/date-toronto";
 import { loadHomeStats, type HomeStats } from "@/lib/home-stats";
@@ -194,20 +195,9 @@ export default async function Home() {
           </Link>
         </div>
         <figure>
-          {/* The pre-sized screenshots include the map attribution. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/gameplay-1400.webp"
-            srcSet="/gameplay-800.webp 800w, /gameplay-1400.webp 1400w, /gameplay-2400.webp 2400w"
-            sizes="(min-width: 1024px) 640px, 100vw"
-            width={2400}
-            height={1331}
-            loading="lazy"
-            alt="A round at a downtown intersection with a Jarvis Street sign and a guess marked on the map."
-            className="h-auto w-full rounded-lg border"
-          />
+          <RoundDiagram className="h-auto w-full rounded-lg border" />
           <figcaption className="mt-3 text-sm text-muted-foreground">
-            A clue on the corner. Can you spot the Jarvis Street sign?
+            A guess 500 metres away is worth 4,310 of the 5,000 points.
           </figcaption>
         </figure>
       </section>

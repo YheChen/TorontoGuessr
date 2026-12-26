@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useJsApiLoader,
   GoogleMap,
@@ -114,6 +114,7 @@ export function GameMap({
   const { mapTheme, toggle: toggleMapTheme } = useMapTheme();
   const mapRef = useRef<google.maps.Map | null>(null);
   const isDark = mapTheme === "dark";
+  const [pinNotice, setPinNotice] = useState("");
 
   const guessPin = useMemo(
     () => pinDataUri(isDark ? GUESS_PIN_HEX.dark : GUESS_PIN_HEX.light),
@@ -170,6 +171,7 @@ export function GameMap({
   // remount used to do this for free; a reused instance must do it explicitly.
   useEffect(() => {
     const map = mapRef.current;
+    setPinNotice("");
     if (!map || !isGuessing) return;
     map.setCenter(centerToronto);
     map.setZoom(11);
@@ -188,7 +190,10 @@ export function GameMap({
   return (
     <div
       data-testid="game-map"
-      className={`relative h-full w-full overflow-hidden rounded-2xl ring-1 ring-border/70 ${className ?? ""}`}
+      role="region"
+      aria-label={isGuessing ? "Guess map" : "Results map"}
+      // Square at the bottom so Google's logo and terms are never clipped.
+      className={`group/map relative h-full w-full overflow-hidden rounded-t-2xl ring-1 ring-border/70 ${className ?? ""}`}
     >
       <GoogleMap
         mapContainerStyle={{ width: "100%", height: "100%" }}
@@ -329,12 +334,39 @@ export function GameMap({
           })}
       </GoogleMap>
 
+      {/* Dropping a pin without a mouse: Google's map already pans with the arrow
+          keys when focused, so this only has to drop the pin on what is in the
+          middle. The crosshair marks that spot during keyboard use. */}
+      {isGuessing && onMapClick && (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-toronto-red bg-card/40 after:absolute after:left-1/2 after:top-1/2 after:size-1 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-toronto-red group-has-[:focus-visible]/map:block"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const center = mapRef.current?.getCenter();
+              if (!center) return;
+              onMapClick(center.lat(), center.lng());
+              setPinNotice("Pin placed in the centre of the map.");
+            }}
+            className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:left-2 focus-visible:top-2 focus-visible:z-10 focus-visible:rounded-md focus-visible:bg-card focus-visible:px-3 focus-visible:py-2 focus-visible:text-xs focus-visible:font-semibold focus-visible:shadow-soft focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Place pin in the centre
+          </button>
+          <span role="status" className="sr-only">
+            {pinNotice}
+          </span>
+        </>
+      )}
+
       <button
         type="button"
         onClick={toggleMapTheme}
         aria-label={`Switch map to ${isDark ? "light" : "dark"} appearance`}
         title={`Switch map to ${isDark ? "light" : "dark"} appearance`}
-        className="absolute right-2 top-2 z-10 grid size-8 place-items-center rounded-full bg-card/90 text-foreground shadow-soft ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute right-2 top-2 z-10 grid size-9 place-items-center rounded-full bg-card/90 text-foreground shadow-soft ring-1 ring-border backdrop-blur-sm transition-colors hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >
         {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
       </button>

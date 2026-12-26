@@ -60,10 +60,10 @@ export function LobbyScoreboard({
                   <span className="shrink-0 text-xs font-medium text-primary">You</span>
                 )}
                 {player.playerId === hostPlayerId && (
-                  <Crown className="size-3.5 shrink-0 text-medal-gold" aria-label="Host" />
+                  <Crown className="size-3.5 shrink-0 text-medal-gold" role="img" aria-label="Host" />
                 )}
                 {!player.isConnected && (
-                  <WifiOff className="size-3.5 shrink-0 text-muted-foreground" aria-label="Disconnected" />
+                  <WifiOff className="size-3.5 shrink-0 text-muted-foreground" role="img" aria-label="Disconnected" />
                 )}
               </div>
               {showGuessStatus && (

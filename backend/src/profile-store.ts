@@ -1,6 +1,15 @@
-import { insertRow, selectRows, selectSingleRow, updateSingleRow } from "./supabase.js";
+import {
+  deleteAuthUser,
+  deleteRows,
+  insertRow,
+  selectRows,
+  selectSingleRow,
+  updateRows,
+  updateSingleRow,
+} from "./supabase.js";
 import { createHttpError } from "./http-utils.js";
 import { validateDisplayName } from "./display-name.js";
+import { LEGACY_DEFAULT_USERNAME } from "./username-utils.js";
 import { daysBetweenKeys, torontoDateKey } from "./date-toronto.js";
 import { computeStreak, type StreakSummary } from "./streak-service.js";
 import type { AuthUser } from "./auth.js";
@@ -48,6 +57,22 @@ function isUniqueViolation(error: unknown): boolean {
   return (
     error instanceof Error &&
     /duplicate key|unique constraint|already exists/i.test(error.message)
+  );
+}
+
+/**
+ * profiles.user_id references auth.users, so this is what a write on behalf of a
+ * destroyed identity looks like.
+ *
+ * Reachable with a perfectly valid token: tokens are verified by signature and
+ * never looked up, so an access token minted before a deletion keeps passing
+ * auth for up to an hour afterwards. purge_stale_anonymous_users() and a
+ * deletion that failed midway leave the same state.
+ */
+function isForeignKeyViolation(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /violates foreign key constraint|foreign key constraint/i.test(error.message)
   );
 }
 
@@ -180,6 +205,15 @@ export async function getOrCreateProfile(user: AuthUser): Promise<Profile> {
         return mapProfile(row);
       }
     }
+    // The identity behind this token is gone, so the foreign key is doing its
+    // job: it is what stops a deleted account from being resurrected as a blank
+    // profile by whichever device still holds an unexpired token. That is an
+    // authentication failure, not a server fault, so it is reported as the 401
+    // the clients already handle by signing out — and the raw constraint name
+    // stays out of the response.
+    if (isForeignKeyViolation(error)) {
+      throw createHttpError(401, "This account no longer exists. Sign in again.");
+    }
     throw error;
   }
 }
@@ -251,6 +285,22 @@ function isMissingColumnError(error: unknown): boolean {
   );
 }
 
+/**
+ * Latch attribution off after the column turns out to be missing.
+ *
+ * Shared by every caller that touches game_sessions.user_id, so the warning is
+ * emitted once per instance no matter which of them hit it first.
+ */
+function markAttributionMissing(): void {
+  attributionAvailable = false;
+  if (!hasWarnedAboutAttribution) {
+    hasWarnedAboutAttribution = true;
+    console.warn(
+      "[profile-store] game_sessions.user_id missing; run link_game_sessions_to_accounts.sql. Games cannot be attributed to accounts until then."
+    );
+  }
+}
+
 /** The Toronto days this account finished a game on, newest first. */
 async function playedDateKeys(userId: string): Promise<string[] | null> {
   if (!attributionAvailable) {
@@ -276,13 +326,7 @@ async function playedDateKeys(userId: string): Promise<string[] | null> {
     if (!isMissingColumnError(error)) {
       throw error;
     }
-    attributionAvailable = false;
-    if (!hasWarnedAboutAttribution) {
-      hasWarnedAboutAttribution = true;
-      console.warn(
-        "[profile-store] game_sessions.user_id missing; run link_game_sessions_to_accounts.sql. Streaks cannot be derived from played games until then."
-      );
-    }
+    markAttributionMissing();
     return null;
   }
 }
@@ -461,6 +505,133 @@ export async function getGameHistory(
     })),
     hasNextPage: rows.length > limit,
   };
+}
+
+/** Hash columns on game_sessions that may not have been migrated yet. */
+const OPTIONAL_PLAYER_KEYS = ["ip_key", "client_key", "daily_key"] as const;
+
+/**
+ * Unattribute this account's games without deleting them.
+ *
+ * BOTH names go, not just the link. game_sessions.username is a snapshot of
+ * free text the player typed on the summary screen, and in practice that is
+ * often a real first name. Leaving it behind makes the deletion actively
+ * counterproductive: while the account exists, getLeaderboard prefers
+ * profiles.display_name, so dropping only user_id would delete the override and
+ * REVEAL the older typed handle on every game the player ever finished, forever.
+ *
+ * LEGACY_DEFAULT_USERNAME rather than null, because the column is `not null`.
+ * resolveDefaultUsername maps exactly that value to a deterministic "Guest NNNN"
+ * derived from the session id, which is the shape the board already renders for
+ * guests, so the rows keep their scores and their place and no client changes.
+ *
+ * The keyed hashes go too. ip_key and client_key exist to recognise one player's
+ * run of games (add_leaderboard_holds.sql) and daily_key to recognise their
+ * daily attempt, so leaving them would keep a deleted player's games tied to
+ * each other. Releasing daily_key gives nobody a second attempt: a new account
+ * already gets a different key.
+ *
+ * Tolerates columns being absent for the same reason playedDateKeys does: each
+ * comes from its own migration, and an account is still deletable on a database
+ * where games were never attributable in the first place. PostgREST refuses the
+ * whole update over one unknown column, so a missing hash column is dropped and
+ * the update retried, rather than letting it block the release of the name.
+ */
+async function detachGameSessions(userId: string): Promise<void> {
+  if (!attributionAvailable) {
+    return;
+  }
+
+  const patch: Record<string, null | string> = {
+    user_id: null,
+    username: LEGACY_DEFAULT_USERNAME,
+    ip_key: null,
+    client_key: null,
+    daily_key: null,
+  };
+
+  for (;;) {
+    try {
+      // `id` only: the update covers every game the account has played and the
+      // rows come back whether or not they are wanted, so keep the payload small.
+      await updateRows<Pick<GameSessionRecord, "id">>(
+        GAME_SESSIONS_TABLE,
+        patch,
+        { columns: "id", filters: { user_id: userId } }
+      );
+      return;
+    } catch (error) {
+      if (!isMissingColumnError(error)) {
+        throw error;
+      }
+      const message = (error as Error).message;
+      const missing = OPTIONAL_PLAYER_KEYS.find(
+        (column) => column in patch && message.includes(column)
+      );
+      if (!missing) {
+        markAttributionMissing();
+        return;
+      }
+      delete patch[missing];
+    }
+  }
+}
+
+/**
+ * Delete an account: its games are released, its profile is removed, and its
+ * identity is destroyed.
+ *
+ * Required, not a nicety. App Store Review Guideline 5.1.1(v) makes account
+ * deletion mandatory for any app that can create an account, so the mobile app
+ * cannot be submitted without this.
+ *
+ * The order is the design, and the REVERSIBILITY of each step is what fixes it:
+ *
+ *  1. The profile row goes first. It is the only table holding anything
+ *     personal — display_name, the streaks, last_played_date — and it is also
+ *     the one step that can refuse the whole operation, because guarded() is
+ *     what answers 503 on a database where add_user_accounts.sql was never
+ *     applied (and latches that answer for the life of the instance). Putting
+ *     it first is deliberate: a deletion that cannot proceed then costs the
+ *     player nothing. Do not swap these two. Detaching first unattributes every
+ *     game they ever played and THEN answers "not available yet, try again" —
+ *     with nothing recording which rows were nulled, so no way back.
+ *  2. The games are DETACHED and their typed handle released, never deleted. A
+ *     leaderboard row is a public record of a game that was really played, and
+ *     the product already publishes unattributed games as "Guest NNNN", so this
+ *     lands them in a shape the app already renders. Deleting them instead would
+ *     rewrite the leaderboard and the historical stats, which is not what a
+ *     player asking to delete their account asked for.
+ *  3. The identity goes. THIS is the step that makes it a deletion. The client
+ *     still holds an unexpired access token, and this backend verifies tokens
+ *     by signature rather than by looking the user up, so without it the very
+ *     next GET /me passes auth, calls getOrCreateProfile, and lazily writes a
+ *     fresh blank row. The account would have been RESET, not deleted, which
+ *     does not satisfy 5.1.1(v).
+ *
+ * The schema happens to agree — game_sessions.user_id is ON DELETE SET NULL and
+ * profiles cascades from auth.users — but steps 1 and 2 are still made
+ * explicitly rather than left to the constraints, so the outcome is the same on
+ * a database whose migrations landed differently, a future migration cannot
+ * quietly turn deletion into a leaderboard rewrite, and the constraint cannot
+ * release the row without also releasing the name (step 2 does both, ON DELETE
+ * SET NULL only touches user_id).
+ *
+ * IDEMPOTENT, which is also the recovery path for a step that fails midway:
+ * every step tolerates the row or the identity already being gone, and the
+ * identity survives any earlier failure, so the client can simply retry.
+ */
+export async function deleteAccount(user: AuthUser): Promise<void> {
+  await guarded(() =>
+    deleteRows<Pick<ProfileRecord, "user_id">>(PROFILES_TABLE, {
+      columns: "user_id",
+      filters: { user_id: user.userId },
+    })
+  );
+
+  await detachGameSessions(user.userId);
+
+  await deleteAuthUser(user.userId);
 }
 
 /** Reset cached availability. Test-only. */

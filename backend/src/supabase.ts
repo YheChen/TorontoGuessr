@@ -272,6 +272,32 @@ export async function updateSingleRow<T>(
   return (payload[0] as T) ?? null;
 }
 
+/**
+ * Update every row matching the filters.
+ *
+ * Same request updateSingleRow makes; the difference is honesty about the row
+ * count. PostgREST has always applied a PATCH to all matching rows, so a caller
+ * that meant "all of them" had to call a function named Single and discard the
+ * rest, which reads as though only one row moved.
+ *
+ * Ask for a narrow `columns` when the rows are only being counted: the shared
+ * request helper always sends Prefer: return=representation, so the whole
+ * updated set comes back whether it is wanted or not.
+ */
+export async function updateRows<T>(
+  table: string,
+  values: Record<string, unknown>,
+  { filters = {}, columns = "*" }: { filters?: Filters; columns?: string } = {}
+): Promise<T[]> {
+  const payload = await supabaseRequest(`/rest/v1/${table}`, {
+    method: "PATCH",
+    query: buildQueryString({ columns, filters }),
+    body: values,
+  });
+
+  return Array.isArray(payload) ? (payload as T[]) : [];
+}
+
 export async function countRows(
   table: string,
   { filters = {} }: { filters?: Filters } = {}
@@ -323,4 +349,53 @@ export async function callRpc<T>(
   });
 
   return payload as T;
+}
+
+/**
+ * Remove an identity from Supabase Auth.
+ *
+ * The Auth admin API rather than PostgREST, because auth.users is not exposed
+ * over /rest/v1 at all. It is hand-rolled here instead of through
+ * performSupabaseRequest for two reasons: the response status has to be readable
+ * (a 404 is a success, see below), and Auth reports its errors under `msg` where
+ * PostgREST uses `message`.
+ *
+ * A missing user is not an error. Auth answers 404 for an id it has never heard
+ * of, which is exactly the state a retried account deletion is trying to reach,
+ * so treating it as a failure would strand a client that lost the first
+ * response to a dropped connection.
+ */
+export async function deleteAuthUser(userId: string): Promise<void> {
+  const url = new URL(
+    `/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+    getSupabaseBaseUrl()
+  );
+  const key = getSupabaseKey();
+
+  const startedAt = performance.now();
+  const response = await fetch(url, {
+    method: "DELETE",
+    headers: {
+      Accept: "application/json",
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+    },
+  });
+  recordDb(performance.now() - startedAt, "write");
+
+  if (response.ok || response.status === 404) {
+    return;
+  }
+
+  const payload = (await response.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  const message = payload
+    ? (payload.msg ?? payload.message ?? payload.error_description ?? payload.error)
+    : null;
+  throw new Error(
+    (typeof message === "string" && message) ||
+      `Supabase auth admin request failed with ${response.status}.`
+  );
 }
