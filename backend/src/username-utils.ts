@@ -1,7 +1,14 @@
 import { createHash, randomInt } from "node:crypto";
 
 export const DEFAULT_USERNAME = "Guest 0000";
-const LEGACY_DEFAULT_USERNAME = "Guest";
+/**
+ * What the leaderboard treats as "no name of their own".
+ *
+ * resolveDefaultUsername turns it into a stable "Guest NNNN" per session, so it
+ * is also the value to WRITE when a name has to be released — see
+ * detachGameSessions in profile-store.ts, where the column is `not null`.
+ */
+export const LEGACY_DEFAULT_USERNAME = "Guest";
 const USERNAME_PATTERN = /^[A-Za-z0-9]{1,10}$/;
 const BLOCKED_USERNAME_PATTERNS = [
   "asshole",
